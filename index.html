@@ -545,6 +545,17 @@
     const CATEGORIES = ['Sub-10', 'Sub-11', 'Sub-12', 'Sub-13', 'Sub-14', 'Sub-15', 'Sub-16', 'Sub-17', 'Sub-18', 'Sub-19', 'Sub-20', 'Sub-23', 'Profissional', 'Feminino'];
     const STATUS_LIST = ['Disponível', 'DM / Lesão', 'Transição', 'Ausente'];
     const DRILL_FOCUSES = ['Técnico', 'Tático', 'Físico', 'Aquecimento', 'Bola Parada', 'Goleiros'];
+    const TECH_SUBFILTERS = ['Todos', 'Passe', 'Finalização', 'Domínio & Controle', 'Drible & Condução', 'Cruzamento & Cabeceio', 'Desarme & Defesa'];
+    function getTechSubcategory(item) {
+      const txt = `${item?.title || ''} ${item?.description || ''}`.toLowerCase();
+      if (/finaliza|chute|gol|rebote|voleio|cara a cara|meia-lua|pênalti|penalti/.test(txt)) return 'Finalização';
+      if (/cruzamento|cut-back|cabece|aére|segundo pau|trave/.test(txt)) return 'Cruzamento & Cabeceio';
+      if (/desarme|defensiv|temporiza|intercepta|cobertura|bote|marcação/.test(txt)) return 'Desarme & Defesa';
+      if (/domínio|dominio|controle|amortec|recepção|recepcao|proteção|giro/.test(txt)) return 'Domínio & Controle';
+      if (/drible|condução|conducao|finta|slalom|trivela|1x1|espaço confinado/.test(txt)) return 'Drible & Condução';
+      if (/passe|rondo|tabela|virada|lançamento|toque|terceiro homem/.test(txt)) return 'Passe';
+      return 'Passe';
+    }
 
     const EVAL_SCHEMA = [
       {
@@ -633,10 +644,12 @@
       trainingStatusFilter: 'Todos',
       trainingSearch: '',
       trLibFocus: 'Todos',
+      trLibTechSub: 'Todos',
       trLibSearch: '',
       trLibLimit: 24,
       libraryTab: 'drills',
       libraryFocusFilter: 'Todos',
+      libraryTechSub: 'Todos',
       librarySearch: '',
       matchSearch: '',
       matchCatFilter: 'Todas',
@@ -4889,7 +4902,113 @@
       ['Posicionamento em Chutes de Média Distância', 'Goleiros', 18, '5', 'Bolas rolando de um lado ao outro para ajuste constante de bissetriz.', 'Pés parados no exato instante do chute.', 'shooting_box'],
       ['Coordenação na Escada + Defesa Explosiva', 'Goleiros', 16, '3', 'Passada rápida na escada de agilidade seguida de defesa lateral.', 'Transição rápida de trabalho de pés para defesa.', 'ladder_sprint'],
       ['Jogo com Linha Alta (Goleiro Líbero)', 'Goleiros', 20, '8', 'Cobertura das bolas longas nas costas da linha defensiva fora da área.', 'Leitura antecipada do lançamento adversário.', 'gk_1v1'],
-      ['Defesa de Pênaltis e Leitura de Apoio', 'Goleiros', 15, '4', 'Séries de pênaltis focando em explosão lateral e leitura do pé de apoio.', 'Explosão diagonal atacando a linha da bola.', 'penalty_box']
+      ['Defesa de Pênaltis e Leitura de Apoio', 'Goleiros', 15, '4', 'Séries de pênaltis focando em explosão lateral e leitura do pé de apoio.', 'Explosão diagonal atacando a linha da bola.', 'penalty_box'],
+      // +40 TÉCNICO NOVOS (Passe, Finalização, Domínio, Condução, Cruzamento, Desarme)
+      ['Passe Rasteiro Quebrando Linha de Cones', 'Técnico', 16, '12', 'Passes firmes pelo chão atravessando portões de cones com recepção frontal.', 'Bater firme no centro da bola sem quicar.', 'pass_y'],
+      ['Passe em Triângulo com Terceiro Homem', 'Técnico', 18, '12', 'Apoio frontal devolve curto para o meio que aciona o terceiro atleta em profundidade.', 'Sincronismo entre devolução e corrida.', 'third_man'],
+      ['Passe Longo Rasteiro (Driven Pass) em Alvos', 'Técnico', 16, '10', 'Passes de 25 a 30m mantendo a bola rente ao gramado até o companheiro.', 'Travada firme de tornozelo no contato.', 'gk_distribution'],
+      ['Passe sob Pressão em Corredor Central', 'Técnico', 18, '12', 'Atleta recebe marcado no meio e precisa achar saída limpa em até 2 segundos.', 'Olhar por cima do ombro antes do passe.', 'rondo'],
+      ['Tabela Curta + Passe de Ruptura na Área', 'Técnico', 18, '10', 'Combinação rápida 1-2 na entrada da área servindo colega em velocidade.', 'Passe na frente da passada do atacante.', 'third_man'],
+      ['Passe de Primeira em 3 Zonas Coloridas', 'Técnico', 15, '12', 'Sequência contínua de um toque alternando passes curtos e médios.', 'Orientar o corpo para já ver o próximo alvo.', 'pass_diamond'],
+      ['Passe Diagonal com Apoio Frontal', 'Técnico', 16, '12', 'Zagueiros e volantes trabalham passes diagonais seguidos de devolução limpa.', 'Evitar passe paralelo previsível.', 'pass_y'],
+      ['Passe Invertido após Atrair Marcação', 'Técnico', 18, '14', 'Circulação de 3 passes em um lado para inverter rápido para o lado oposto.', 'Atrair marcador antes de virar o jogo.', 'rondo_transfer'],
+      ['Finalização de Primeira após Passe Lateral', 'Técnico', 18, '10', 'Passe vindo da lateral da área para conclusão imediata de primeira.', 'Inclinar tronco levemente sobre a bola.', 'shooting_box'],
+      ['Chute Cruzado Rasteiro da Entrada da Área', 'Técnico', 18, '10', 'Condução curta na meia-lua e batida cruzada buscando o canto oposto.', 'Acompanhar o movimento com a perna de chute.', 'shooting_box'],
+      ['Finalização em Velocidade após Condução Curta', 'Técnico', 18, '10', 'Arranque de 10m com bola dominada e finalização antes da linha da área.', 'Último toque adiante para preparar a passada.', 'slalom_poles'],
+      ['Chute de Peito de Pé em Bola Rolando', 'Técnico', 16, '10', 'Atacantes recebem passe diagonal e batem firme com o peito do pé.', 'Pé de apoio firme ao lado da bola.', 'shooting_box'],
+      ['Finalização após Tabela na Meia-Lua', 'Técnico', 20, '12', 'Centroavante faz pivô curto para meia que chega batendo no gol.', 'Comunicação e precisão no passe de pivô.', 'third_man'],
+      ['Finalização em Diagonal com Pé Trocado', 'Técnico', 18, '10', 'Pontas cortam da linha lateral para dentro e batem colocado no segundo pau.', 'Abrir ângulo com toque curto para o meio.', 'wing_2v1'],
+      ['Chute no Contra-Pé do Goleiro (1x1)', 'Técnico', 18, '8', 'Leitura rápida do deslocamento do goleiro para definir no canto aberto.', 'Manter cabeça erguida no último passo.', 'gk_1v1'],
+      ['Finalização Rápida na Pequena Área (1 Toque)', 'Técnico', 16, '10', 'Bolas rápidas da linha de fundo exigindo reação e desvio limpo para o gol.', 'Atacar o primeiro espaço antes do zagueiro.', 'cross_finish'],
+      ['Sequência de 3 Finalizações em Ângulos Distintos', 'Técnico', 20, '10', 'Atacante conclui de frente, em diagonal direita e esquerda em alta cadência.', 'Recuperar postura rapidamente entre chutes.', 'shooting_box'],
+      ['Finalização após Controle no Ar (Meia-Altura)', 'Técnico', 18, '10', 'Serviço na altura do quadril, domínio rápido e chute antes da queda.', 'Amortecer tirando a bola da zona do zagueiro.', 'penalty_box'],
+      ['Domínio Orientado para Frente em 1 Toque', 'Técnico', 15, '12', 'Recepção que já supera a primeira linha de cones em direção ao ataque.', 'Tocar com a parte interna apontando para frente.', 'pass_diamond'],
+      ['Amortecimento de Bola Alta com Peito do Pé', 'Técnico', 15, '10', 'Lançamentos altos de 25m para matar a bola morta no gramado.', 'Relaxar o tornozelo no contato com a bola.', 'pass_y'],
+      ['Recepção de Costas com Giro Protegido', 'Técnico', 18, '12', 'Atacante recebe pressionado de costas, usa o braço para sentir e gira.', 'Finta curta de ombro antes de girar.', 'duel_1v1'],
+      ['Controle Orientado em Espaço Apertado (4 Cones)', 'Técnico', 15, '10', 'Receber dentro de quadrado 2x2m e sair conduzindo pela porta livre.', 'Primeiro toque curto e preciso.', 'rondo'],
+      ['Domínio de Coxa + Passe Rápido no Chão', 'Técnico', 15, '12', 'Bola servida na altura da coxa para baixar rápido e passar em seguida.', 'Amortecer puxando a coxa levemente para baixo.', 'pass_y'],
+      ['Recepção com Sola e Saída Lateral', 'Técnico', 15, '12', 'Pisar na bola para frear passe forte e escapar na diagonal.', 'Agilidade no pé de apoio.', 'slalom_poles'],
+      ['Controle em Movimento sob Pressão Lateral', 'Técnico', 18, '10', 'Receber passe em corrida com marcador fechando o corredor.', 'Proteger a bola com o corpo afastando do rival.', 'wing_2v1'],
+      ['Condução em Zigue-Zague com Mudança de Ritmo', 'Técnico', 16, '12', 'Alternar condução curta controlada entre cones com explosão na saída.', 'Mudar velocidade logo após passar o cone.', 'slalom_poles'],
+      ['Drible 1x1 com Corte Seco e Aceleração', 'Técnico', 18, '10', 'Duelo frontal com finta para fora e corte rápido para dentro.', 'Centro de gravidade baixo na troca de direção.', 'duel_1v1'],
+      ['Condução Protetora em Corredor Lateral', 'Técnico', 16, '10', 'Pontas conduzem rente à linha lateral mantendo posse sob pressão.', 'Usar o pé mais distante do marcador.', 'wing_2v1'],
+      ['Finta de Corpo + Saída em Velocidade (Sem Toque)', 'Técnico', 15, '10', 'Simular passe ou corte antes de acelerar no espaço livre.', 'Vender a finta com ombro e olhar.', 'duel_1v1'],
+      ['Drible Curto entre Estacas em Dupla', 'Técnico', 16, '12', 'Competição de velocidade técnica contornando 6 estacas com bola colada.', 'Muitos toques curtos usando os dois pés.', 'slalom_poles'],
+      ['Condução com Perna Não Dominante sob Pressão', 'Técnico', 16, '12', 'Circuito obrigatório usando apenas o pé fraco na condução e no passe.', 'Confiança e equilíbrio corporal.', 'slalom_poles'],
+      ['Duelo 1x1 na Linha de Fundo (Ganhar Espaço)', 'Técnico', 18, '10', 'Atacante parte da ponta tentando cruzar ou finalizar dentro da área.', 'Atacar o pé da frente do defensor.', 'wing_2v1'],
+      ['Cruzamento Antecipado (Early Cross) da Intermediária', 'Técnico', 18, '12', 'Laterais cruzam em curva antes da linha da área buscando corrida diagonal.', 'Bola com curva para longe do goleiro.', 'cross_finish'],
+      ['Cruzamento Fechado na 1ª Trave em Movimento', 'Técnico', 18, '12', 'Pontas batem bola tensa e baixa na primeira trave para desvio rápido.', 'Atacante ataca o espaço na frente do zagueiro.', 'cross_finish'],
+      ['Cabeceio Direcionado ao Chão em Cruzamento', 'Técnico', 16, '10', 'Serviços laterais para cabeceio firme quicando perto da linha do gol.', 'Subir antes e atacar a bola por cima.', 'cross_finish'],
+      ['Ataque à 1ª e 2ª Trave em Dupla', 'Técnico', 18, '12', 'Dois atacantes cruzam corridas na área para atacar zonas diferentes.', 'Nunca correr os dois para a mesma trave.', 'corner_off'],
+      ['Temporização 1x1 sem Dar o Bote Precipitado', 'Técnico', 18, '12', 'Defensor contém avanço conduzindo atacante para a lateral sem se jogar.', 'Manter distância de um braço e pés ativos.', 'duel_1v1'],
+      ['Desarme Lateral em Acompanhamento (Corrida)', 'Técnico', 18, '10', 'Lado a lado em velocidade, defensor usa o corpo e desarma limpo.', 'Entrar no tempo exato da passada.', 'duel_1v1'],
+      ['Interceptação de Linha de Passe em Trio', 'Técnico', 16, '12', 'Marcador central lê ombro e olhar do passador para antecipar o passe.', 'Antecipação explosiva sem ficar preso.', 'positional_4v4_3'],
+      ['Cobertura e Dobra de Marcação 2x2', 'Técnico', 18, '12', 'Enquanto um pressiona a bola, o segundo fecha a linha de passe interior.', 'Comunicação constante entre os dois defensores.', 'buildup_3v2'],
+      // +25 TÁTICO NOVOS
+      ['Saída de 3 com Lateral Por Dentro (Invertido)', 'Tático', 22, '14', 'Lateral entra no meio formando base de 3+2 para superar pressão de 2 atacantes.', 'Atrair pressão antes de acionar o homem livre.', 'buildup_3v2'],
+      ['Compactação em Bloco Médio 4-4-2 (Sem Bola)', 'Tático', 22, '16', 'Duas linhas de 4 próximas fechando passes verticais no centro.', 'Distância máxima de 12m entre linhas.', 'pressing_trap'],
+      ['Pressão Pós-Perda 5 Segundos em Espaço Reduzido', 'Tático', 20, '14', 'Ao perder a posse no 5x5, equipe tem 5s para recuperar ou fazer falta tática.', 'Fechar primeiro o passe para trás/lado.', 'counter_press'],
+      ['Transição Ofensiva Rápida 4x3 (Ataque ao Espaço)', 'Tático', 22, '14', 'Após roubar no meio, 4 atacantes definem contra 3 defensores em 8 segundos.', 'Verticalidade imediata pelos corredores.', 'transition_3v2'],
+      ['Ataque Posicional — Ocupação dos 5 Corredores', 'Tático', 24, '16', 'Garantir presença nos dois corredores externos, dois meio-espaços e corredor central.', 'Nunca dois jogadores na mesma linha vertical.', 'positional_4v4_3'],
+      ['Armadilha de Pressão na Lateral (Touchline Trap)', 'Tático', 22, '14', 'Direcionar saída rival para a lateral e fechar todas as linhas de passe curtas.', 'Gatilho quando o lateral recebe de costas.', 'pressing_trap'],
+      ['Defesa de Área contra Cruzamentos (3 Zonas)', 'Tático', 20, '16', 'Organização de zagueiros, volantes e lateral oposto protegendo área e rebote.', 'Volante fecha sempre a entrada da área.', 'corner_def'],
+      ['Construção em 2-3-5 no Campo Adversário', 'Tático', 24, '16', 'Fixar última linha rival com 5 jogadores para gerar vantagem no meio.', 'Paciência circulando até abrir brecha central.', 'positional_4v4_3'],
+      ['Transição Defensiva — Recomposição em Funil', 'Tático', 20, '14', 'Perdeu a bola aberto: corrida imediata protegendo o eixo central até o gol.', 'Correr fechando o meio antes de ir na bola.', 'transition_3v2'],
+      ['Superioridade Numérica 6x4 no Meio-Campo', 'Tático', 22, '12', 'Manutenção de posse com 2 coringas centrais buscando passe entrelinhas.', 'Criar triângulos constantes em volta da bola.', 'positional_4v4_3'],
+      ['Ultrapassagem de Lateral (Overlap) + Cobertura', 'Tático', 20, '14', 'Ponta traz para dentro e lateral passa em velocidade nas costas.', 'Volante cobre as costas do lateral que subiu.', 'wing_2v1'],
+      ['Movimentação em Facão (Underlap) no Meio-Espaço', 'Tático', 20, '14', 'Lateral ou meia infiltra por dentro entre zagueiro e lateral rival.', 'Sincronismo no passe antes do impedimento.', 'third_man'],
+      ['Bola Longa + Disputa de Segunda Bola (Ganhar Rebote)', 'Tático', 20, '16', 'Ligação direta para pivô e aproximação imediata de 3 meias pela sobra.', 'Encurtar espaço em volta da disputa aérea.', 'buildup_3v2'],
+      ['Saída Sob Pressão Alta (3x3 + Goleiro)', 'Tático', 22, '12', 'Goleiro dá superioridade numérica (4x3) para sair jogando com calma.', 'Usar goleiro como apoio de frente para o jogo.', 'buildup_3v2'],
+      ['Troca de Corredor (Ponta e Meia-Atacante)', 'Tático', 20, '14', 'Rotação posicional para confundir marcação individual no último terço.', 'Um vem no pé, o outro ataca a profundidade.', 'wing_2v1'],
+      ['Jogo Reduzido 7x7 com 3 Zonas Obrigatórias', 'Tático', 25, '14', 'Só pode finalizar após a bola passar por pelo menos 2 corredores diferentes.', 'Estimular amplitude e mudança de lado.', 'rondo_transfer'],
+      ['Linha de Impedimento e Controle de Profundidade', 'Tático', 20, '14', 'Linha de 4 sobe junta quando passador rival está sem pressão e desce quando arma chute.', 'Olhar na bola, nunca no atacante.', 'pressing_trap'],
+      ['Ataque contra Linha de 5 Defensores (Bloco Baixo)', 'Tático', 24, '16', 'Circulação rápida lado a lado + infiltrações nos meio-espaços.', 'Paciência sem forçar cruzamento bloqueado.', 'positional_4v4_3'],
+      ['Contra-Ataque após Roubada no Bloco Baixo', 'Tático', 22, '16', 'Recuperar perto da própria área e conectar primeiro passe seguro para acelerar.', 'Primeiro passe limpa a pressão, segundo acelera.', 'transition_3v2'],
+      ['Pressão na Saída de Tiro de Meta Curto', 'Tático', 20, '14', 'Atacante fecha zagueiro central e pontas saltam nos laterais no passe.', 'Sincronismo coletivo no gatilho do passe.', 'pressing_5s'],
+      ['Equilíbrio Defensivo (Rest Defense 2+2)', 'Tático', 22, '16', 'Organizar os 4 jogadores de trás enquanto o time ataca com 6.', 'Sempre vigiar os atacantes rivais que ficam.', 'buildup_3v2'],
+      ['Jogo Temático 8x8 com Gol Bônus por Terceiro Homem', 'Tático', 26, '16', 'Gol vale dobrado se nascer de uma combinação de terceiro homem.', 'Estimular rupturas sem bola.', 'third_man'],
+      ['Ajuste Tático de Inferioridade Numérica (4x5)', 'Tático', 20, '12', 'Defender com um jogador a menos protegendo o centro e cedendo os lados.', 'Compactação lateral sem deixar passe no meio.', 'pressing_trap'],
+      ['Finalização de Ataque Organizado 6x5 + Goleiro', 'Tático', 24, '12', 'Ataque tenta criar chance clara em 25s contra defesa bem postada.', 'Alternar jogo por fora e infiltração por dentro.', 'shooting_box'],
+      ['Treino Tático 10x10 — Fases do Jogo Integradas', 'Tático', 28, '20', 'Simulação de jogo real alternando construção, perda, pressão e transição.', 'Cobrar intensidade e comunicação de jogo.', 'positional_4v4_3'],
+      // +15 FÍSICO NOVOS
+      ['RSA Específico de Posição (Tiros 20m + Pausa 20s)', 'Físico', 18, '16', '8 sprints máximos de 20m com desaceleração controlada e retorno em trote.', 'Manter frequência máxima em todas as séries.', 'rsa_sprints'],
+      ['Potência de Aceleração 0–10m com Estímulo Sonoro', 'Físico', 15, '14', 'Saídas explosivas a partir de posições variadas (lateral, costas, frontal).', 'Empurrar o chão para trás nos 3 primeiros passos.', 'rsa_sprints'],
+      ['Mudança de Direção Reativa com Bola', 'Físico', 16, '14', 'Atleta conduz até o centro e reage ao sinal visual trocando de direção.', 'Abaixar o quadril antes da troca de lado.', 'slalom_poles'],
+      ['Prevenção Excêntrica — Adutores (Copenhagen) & Core', 'Físico', 15, '20', 'Circuito preventivo de virilha, posteriores e estabilidade pélvica no gramado.', 'Execução controlada sem compensar com lombar.', 'mobility_core'],
+      ['Jogo Metabólico 3x3 com Reposição Instantânea', 'Físico', 20, '12', '4 séries de 2 min em altíssima intensidade sem parar quando a bola sai.', 'Treinador joga bola nova imediatamente.', 'buildup_3v2'],
+      ['Saltos Horizontais Unilaterais + Sprint 15m', 'Físico', 16, '14', '3 saltos em potência seguidos de arranque imediato em velocidade.', 'Aterrissagem firme antes de acelerar.', 'hurdles_plyo'],
+      ['Escada de Agilidade — Duplo Contato + Corte', 'Físico', 15, '16', 'Passadas rápidas na escada seguidas de corte em 45° no cone.', 'Braços sincronizados com a velocidade dos pés.', 'ladder_sprint'],
+      ['Resistência de Duelos 1x1 + Recuperação Ativa', 'Físico', 18, '12', 'Duelos físicos de 20s alternados com 40s de passes leves em movimento.', 'Manter estabilidade no contato ombro a ombro.', 'duel_1v1'],
+      ['Treino Intermitente 30-30 com Condução', 'Físico', 20, '18', '30s de corrida em velocidade controlada com bola por 30s de trote leve.', 'Sustentar qualidade de condução sob fadiga.', 'rsa_sprints'],
+      ['Agilidade em Quadrado 5-10-5 (Pro Agility)', 'Físico', 15, '14', 'Arranque de 5m à direita, toque no cone, 10m à esquerda e 5m de volta.', 'Tocar a linha com a mão e sair explodindo.', 'pass_diamond'],
+      ['Pliometria Reativa em Mini Barreiras (Drop Jump)', 'Físico', 16, '14', 'Saltos contínuos com mínimo tempo de contato no solo + passe curto.', 'Tornozelo rígido e reação elástica.', 'hurdles_plyo'],
+      ['Circuito de Força Funcional com Peso Corporal', 'Físico', 18, '18', 'Agachamento unilateral, flexão, prancha lateral e salto vertical.', 'Qualidade de movimento em cada repetição.', 'mobility_core'],
+      ['Sprint de Transição 50m + Retorno Controlado', 'Físico', 18, '16', 'Simulação de contra-ataque longo em 85-95% da velocidade máxima.', 'Passada ampla e relaxamento de ombros.', 'rsa_sprints'],
+      ['Coordenação de Pés em Arcos + Finalização', 'Físico', 16, '14', 'Passada rápida em 6 arcos no chão seguida de chute em bola rolada.', 'Equilíbrio no pé de apoio ao finalizar.', 'ladder_sprint'],
+      ['Treino Regenerativo — Mobilidade & Futevôlei Leve', 'Físico', 20, '20', 'Sessão de baixa carga para recuperação pós-jogo e descontração.', 'Zero impacto excessivo e foco na recuperação.', 'mobility_core'],
+      // +8 AQUECIMENTO NOVOS
+      ['Rondo Progressivo 5x2 (2 Toques → 1 Toque)', 'Aquecimento', 12, '14', 'Começa livre em 2 toques e evolui para 1 toque nos últimos 4 minutos.', 'Aumentar ritmo gradualmente.', 'rondo'],
+      ['Ativação com Passes em Estrela (5 Pontas)', 'Aquecimento', 12, '15', 'Passes diagonais em estrela com corrida leve após o passe.', 'Comunicação visual antes de bater na bola.', 'pass_diamond'],
+      ['Mobilidade Dinâmica + Acelerações Progressivas', 'Aquecimento', 12, '20', 'Mobilidade de tornozelo, quadril e torácica + 4 tiros de 15m a 75%.', 'Preparar articulações e sistema nervoso.', 'mobility_core'],
+      ['Posse com Mãos + Cabeceio no Golzinho', 'Aquecimento', 12, '16', 'Jogo cooperativo de posse com as mãos finalizando de cabeça no minigol.', 'Ativação lúdica e integração do elenco.', 'rondo'],
+      ['Aquecimento Técnico em 3 Estações (Passe/Domínio)', 'Aquecimento', 14, '18', 'Rotação a cada 4 min entre passe curto, domínio aéreo e condução leve.', 'Qualidade técnica desde o início.', 'pass_y'],
+      ['Rondo de Transição 4x4 + 2 Coringas', 'Aquecimento', 14, '10', 'Posse leve em espaço amplo ativando tomada de decisão rápida.', 'Sempre oferecer duas linhas de passe.', 'positional_4v4_3'],
+      ['Ativação Pré-Jogo com Bola + Reação Visual', 'Aquecimento', 12, '18', 'Passes curtos em dupla + arranque de 5m ao sinal de cor do treinador.', 'Entrar no treino ou jogo totalmente ligado.', 'rsa_sprints'],
+      ['Circuito de Coordenação Leve com Pratinhos + Passe', 'Aquecimento', 12, '16', 'Passadas laterais entre pratinhos e devolução de primeira.', 'Tronco solto e pés rápidos.', 'ladder_sprint'],
+      // +6 BOLA PARADA NOVOS
+      ['Escanteio Ofensivo — Jogada Curta 2x1', 'Bola Parada', 16, '14', 'Cobrança curta atraindo marcador para cruzar de ângulo mais aberto.', 'Alternativa quando defesa rival domina o jogo aéreo.', 'corner_off'],
+      ['Escanteio Ofensivo — Ataque em Bloco na 2ª Trave', 'Bola Parada', 18, '16', '3 jogadores correm juntos para a 2ª trave para escorar para o meio.', 'Sincronismo entre corrida e batida aberta.', 'corner_off'],
+      ['Falta Lateral — Bola Tensa Entre Zagueiros e Goleiro', 'Bola Parada', 16, '16', 'Batedor busca o corredor de perigo exigindo apenas desvio sutil.', 'Qualquer toque desvia a trajetória para o gol.', 'freekick_wall'],
+      ['Arremesso Lateral Ofensivo no Último Terço', 'Bola Parada', 15, '14', 'Movimentações de pivô e infiltração nas costas após lateral rápido.', 'Surpreender antes da defesa se organizar.', 'wing_2v1'],
+      ['Falta Frontal — Barreira Falsa e Passe Rolado', 'Bola Parada', 16, '14', 'Jogada ensaiada rolando a bola por fora da barreira para chute limpo.', 'Execução rápida sem telegrafar o passe.', 'freekick_wall'],
+      ['Organização de Rebote em Bola Parada Defensiva', 'Bola Parada', 16, '16', 'Posicionamento dos jogadores fora da área para bloquear chute de sobra.', 'Sair em bloco rápido após o primeiro corte.', 'corner_def'],
+      // +6 GOLEIROS NOVOS
+      ['Saída em Bolas Cruzadas sob Pressão de Atacantes', 'Goleiros', 18, '6', 'Treino com interferência leve na pequena área exigindo decisão firme.', 'Decidir cedo: sair de soco/encaixe ou ficar.', 'cross_finish'],
+      ['Jogo com os Pés — Ligação em 3 Apoios', 'Goleiros', 18, '5', 'Goleiro recebe recuo e escolhe entre passe curto, médio ou lançamento.', 'Leitura rápida da pressão adversária.', 'gk_distribution'],
+      ['Sequência Rápida de 4 Defesas (Resistência)', 'Goleiros', 16, '4', '4 chutes seguidos em 12 segundos alternando canto esquerdo e direito.', 'Manter técnica limpa mesmo cansado.', 'gk_diving'],
+      ['Defesa de Desvio Curto (Bola Desviada)', 'Goleiros', 16, '4', 'Chutes passando por boneco/escudo causando mudança súbita de direção.', 'Reação pura sem antecipar queda.', 'gk_diving'],
+      ['Comunicação e Organização da Linha em 1x1', 'Goleiros', 18, '6', 'Goleiro orienta zagueiro na contenção e fecha ângulo se passar.', 'Voz ativa comandando o setor defensivo.', 'gk_1v1'],
+      ['Reposição Rápida de Mão para Contra-Ataque', 'Goleiros', 16, '5', 'Após encaixe de cruzamento, saída imediata lançando o ponta em corrida.', 'Olhar primeiro para o campo aberto após defender.', 'gk_distribution']
     ];
 
     const CATALOG_100_TRAININGS = PRESET_100_TRAININGS_RAW.map((item, idx) => {
@@ -4959,7 +5078,10 @@
             : uiState.trLibFocus === 'Meus Montados'
               ? !!item.isUserSession
               : item.focus === uiState.trLibFocus;
-          return matchQ && matchF;
+          const matchTech = (uiState.trLibFocus !== 'Técnico' || uiState.trLibTechSub === 'Todos')
+            ? true
+            : getTechSubcategory(item) === uiState.trLibTechSub;
+          return matchQ && matchF && matchTech;
         });
 
         const visibleLib = filteredLib.slice(0, uiState.trLibLimit);
@@ -4984,6 +5106,15 @@
                 </select>
               </div>
             </div>
+
+            ${uiState.trLibFocus === 'Técnico' ? `
+              <div class="premium-card rounded-2xl p-3 flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-bold text-zinc-500 mr-1">Fundamento Técnico:</span>
+                ${TECH_SUBFILTERS.map(sf => `
+                  <button data-tr-tech-sub="${sf}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${uiState.trLibTechSub === sf ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">${sf}</button>
+                `).join('')}
+              </div>
+            ` : ''}
 
             <div class="text-xs text-zinc-500 px-1">
               Exibindo <strong>${visibleLib.length}</strong> de <strong>${filteredLib.length}</strong> treinos ilustrados prontos para reutilizar em 1 clique.
@@ -5027,7 +5158,13 @@
 
         document.getElementById('tr-tab-sessoes').addEventListener('click', () => { uiState.trainingSubTab = 'sessoes'; renderTrainings(container); lucide.createIcons(); });
         document.getElementById('tr-lib-search').addEventListener('input', e => { uiState.trLibSearch = e.target.value; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
-        document.getElementById('tr-lib-focus').addEventListener('change', e => { uiState.trLibFocus = e.target.value; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
+        document.getElementById('tr-lib-focus').addEventListener('change', e => { uiState.trLibFocus = e.target.value; if (e.target.value !== 'Técnico') uiState.trLibTechSub = 'Todos'; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
+        container.querySelectorAll('[data-tr-tech-sub]').forEach(btn => btn.addEventListener('click', () => {
+          uiState.trLibTechSub = btn.dataset.trTechSub;
+          uiState.trLibLimit = 24;
+          renderTrainings(container);
+          lucide.createIcons();
+        }));
         const moreBtn = document.getElementById('btn-tr-lib-more');
         if (moreBtn) moreBtn.addEventListener('click', () => { uiState.trLibLimit += 24; renderTrainings(container); lucide.createIcons(); });
 
@@ -5402,16 +5539,30 @@
         ...CATALOG_100_TRAININGS
       ];
       const pickerCats = ['Todos', 'Meus', ...DRILL_FOCUSES];
+      let pickerTechSub = 'Todos';
 
       function renderPicker() {
-        pickerPills.innerHTML = pickerCats.map(cat => {
+        const mainPillsHtml = pickerCats.map(cat => {
           const active = pickerFocus === cat;
           return `<button type="button" data-pcat="${cat}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${active ? 'bg-red-600 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">${cat === 'Meus' ? 'Meus Exercícios' : cat}</button>`;
         }).join('');
+        const subPillsHtml = pickerFocus === 'Técnico'
+          ? `<div class="w-full flex flex-wrap gap-1 pt-1.5 mt-1 border-t border-zinc-200">` +
+            TECH_SUBFILTERS.map(sf => `<button type="button" data-ptech="${sf}" class="px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${pickerTechSub === sf ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'}">${sf}</button>`).join('') +
+            `</div>`
+          : '';
+        pickerPills.innerHTML = mainPillsHtml + subPillsHtml;
 
         pickerPills.querySelectorAll('[data-pcat]').forEach(btn => {
           btn.addEventListener('click', () => {
             pickerFocus = btn.dataset.pcat;
+            if (pickerFocus !== 'Técnico') pickerTechSub = 'Todos';
+            renderPicker();
+          });
+        });
+        pickerPills.querySelectorAll('[data-ptech]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            pickerTechSub = btn.dataset.ptech;
             renderPicker();
           });
         });
@@ -5423,8 +5574,11 @@
             : pickerFocus === 'Meus'
               ? !!item.isCustom
               : item.focus === pickerFocus;
+          const matchTech = (pickerFocus !== 'Técnico' || pickerTechSub === 'Todos')
+            ? true
+            : getTechSubcategory(item) === pickerTechSub;
           const matchQ = !q || item.title.toLowerCase().includes(q) || (item.description || '').toLowerCase().includes(q);
-          return matchCat && matchQ;
+          return matchCat && matchTech && matchQ;
         });
 
         if (!matched.length) {
@@ -8102,7 +8256,10 @@
         const q = uiState.librarySearch.trim().toLowerCase();
         const matchQ = !q || d.title.toLowerCase().includes(q) || (d.description || '').toLowerCase().includes(q);
         const matchF = uiState.libraryFocusFilter === 'Todos' || d.focus === uiState.libraryFocusFilter;
-        return matchQ && matchF;
+        const matchTech = (uiState.libraryFocusFilter !== 'Técnico' || uiState.libraryTechSub === 'Todos')
+          ? true
+          : getTechSubcategory(d) === uiState.libraryTechSub;
+        return matchQ && matchF && matchTech;
       });
 
       container.innerHTML = `
@@ -8127,6 +8284,15 @@
               <p class="text-xs text-slate-500">Salve qualquer treino como modelo na aba "Planejar Treinos" para reutilizar aqui.</p>
             `}
           </div>
+
+          ${isDrills && uiState.libraryFocusFilter === 'Técnico' ? `
+            <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-xs flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-bold text-slate-500 mr-1">Fundamento Técnico:</span>
+              ${TECH_SUBFILTERS.map(sf => `
+                <button data-lib-tech-sub="${sf}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${uiState.libraryTechSub === sf ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${sf}</button>
+              `).join('')}
+            </div>
+          ` : ''}
 
           ${isDrills ? `
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -8192,7 +8358,12 @@
 
       if (isDrills) {
         document.getElementById('lib-search').addEventListener('input', e => { uiState.librarySearch = e.target.value; renderLibrary(container); lucide.createIcons(); });
-        document.getElementById('lib-focus').addEventListener('change', e => { uiState.libraryFocusFilter = e.target.value; renderLibrary(container); lucide.createIcons(); });
+        document.getElementById('lib-focus').addEventListener('change', e => { uiState.libraryFocusFilter = e.target.value; if (e.target.value !== 'Técnico') uiState.libraryTechSub = 'Todos'; renderLibrary(container); lucide.createIcons(); });
+        container.querySelectorAll('[data-lib-tech-sub]').forEach(btn => btn.addEventListener('click', () => {
+          uiState.libraryTechSub = btn.dataset.libTechSub;
+          renderLibrary(container);
+          lucide.createIcons();
+        }));
         document.getElementById('btn-new-drill').addEventListener('click', () => openDrillFormModal());
         container.querySelectorAll('[data-use-drill]').forEach(b => b.addEventListener('click', () => {
           const d = state.drills.find(x => x.id === b.dataset.useDrill);
