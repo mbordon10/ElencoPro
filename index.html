@@ -557,6 +557,74 @@
       return 'Passe';
     }
 
+    const FOCUS_SUBFILTERS = {
+      'Técnico': TECH_SUBFILTERS,
+      'Tático': ['Todos', 'Saída de Bola', 'Pressão & Compactação', 'Transição', 'Ataque Posicional', 'Jogos Reduzidos'],
+      'Físico': ['Todos', 'Velocidade & Sprints', 'Agilidade & Coordenação', 'Força & Pliometria', 'Resistência & Metabólico', 'Prevenção & Regenerativo'],
+      'Aquecimento': ['Todos', 'Rondos & Posse', 'Passes & Mobilidade', 'Coordenação & Ativação'],
+      'Bola Parada': ['Todos', 'Escanteio Ofensivo', 'Escanteio Defensivo', 'Faltas', 'Pênaltis & Laterais'],
+      'Goleiros': ['Todos', 'Defesas & Reflexos', 'Jogo com os Pés', 'Saída do Gol & 1x1', 'Bolas Paradas & Pênaltis']
+    };
+
+    function getDrillSubcategory(item) {
+      const focus = item?.focus || '';
+      const txt = `${item?.title || ''} ${item?.description || ''}`.toLowerCase();
+      if (focus === 'Técnico') return getTechSubcategory(item);
+      if (focus === 'Tático') {
+        if (/saída|saida|construção|construcao|tiro de meta|terceiro homem/.test(txt)) return 'Saída de Bola';
+        if (/pressão|pressao|pós-perda|pos-perda|compactação|compactacao|bloco|armadilha|impedimento|inferioridade|defesa de área/.test(txt)) return 'Pressão & Compactação';
+        if (/transição|transicao|contra-ataque|recomposição|recomposicao/.test(txt)) return 'Transição';
+        if (/posicional|corredor|entrelinha|meio-espaço|overlap|underlap|bloco baixo|amplitude|ataque organizado|troca de corredor|infiltração/.test(txt)) return 'Ataque Posicional';
+        if (/jogo|reduzido|temático|tematico|\d+x\d+/.test(txt)) return 'Jogos Reduzidos';
+        return 'Ataque Posicional';
+      }
+      if (focus === 'Físico') {
+        if (/prevenção|prevencao|excêntric|excentric|adutor|core|regenerativo|mobilidade/.test(txt)) return 'Prevenção & Regenerativo';
+        if (/pliometria|salto|barreira|força|forca|funcional|potência|potencia/.test(txt)) return 'Força & Pliometria';
+        if (/escada|agilidade|mudança de direção|mudanca de direcao|coordenação|coordenacao|arco|slalom/.test(txt)) return 'Agilidade & Coordenação';
+        if (/rsa|sprint|tiro|aceleração|aceleracao|velocidade/.test(txt)) return 'Velocidade & Sprints';
+        if (/resistência|resistencia|metabólico|metabolico|intermitente|duelo/.test(txt)) return 'Resistência & Metabólico';
+        return 'Velocidade & Sprints';
+      }
+      if (focus === 'Aquecimento') {
+        if (/rondo|posse/.test(txt)) return 'Rondos & Posse';
+        if (/coordenação|coordenacao|pratinho|reação|reacao|agilidade/.test(txt)) return 'Coordenação & Ativação';
+        return 'Passes & Mobilidade';
+      }
+      if (focus === 'Bola Parada') {
+        if (/escanteio/.test(txt)) return (/defensiv|rebote|zona|mista/.test(txt) ? 'Escanteio Defensivo' : 'Escanteio Ofensivo');
+        if (/falta|barreira/.test(txt)) return 'Faltas';
+        return 'Pênaltis & Laterais';
+      }
+      if (focus === 'Goleiros') {
+        if (/pênalti|penalti|falta|escanteio/.test(txt)) return 'Bolas Paradas & Pênaltis';
+        if (/pés|pes|reposição|reposicao|distribuição|distribuicao|tiro de meta|ligação/.test(txt)) return 'Jogo com os Pés';
+        if (/saída|saida|1x1|cruzad|aére|aere|líbero|libero|ângulo|angulo/.test(txt)) return 'Saída do Gol & 1x1';
+        return 'Defesas & Reflexos';
+      }
+      return 'Todos';
+    }
+
+    function matchDurationFilter(dur, filterVal) {
+      if (!filterVal || filterVal === 'Todos') return true;
+      const d = Number(dur || 0);
+      if (filterVal === 'curto') return d <= 15;
+      if (filterVal === 'medio') return d >= 16 && d <= 20;
+      if (filterVal === 'longo') return d >= 21;
+      return true;
+    }
+
+    function matchPlayersFilter(playersStr, filterVal) {
+      if (!filterVal || filterVal === 'Todos') return true;
+      const m = String(playersStr || '').match(/\d+/);
+      if (!m) return filterVal === 'grande';
+      const n = Number(m[0]);
+      if (filterVal === 'pequeno') return n <= 6;
+      if (filterVal === 'medio') return n >= 7 && n <= 14;
+      if (filterVal === 'grande') return n >= 15;
+      return true;
+    }
+
     const EVAL_SCHEMA = [
       {
         key: 'tech',
@@ -620,6 +688,28 @@
       }
     ];
 
+    const GK_TECH_CRITERIA = [
+      { key: 'defesasReflexo', label: 'Defesas, Reflexos & Pegada' },
+      { key: 'jogoPesReposicao', label: 'Jogo com os Pés & Reposição' },
+      { key: 'saidaGolAereo', label: 'Saída do Gol & Jogo Aéreo' },
+      { key: 'duelo1x1', label: 'Saída 1x1 & Fechamento de Ângulo' },
+      { key: 'posicionamentoGol', label: 'Posicionamento de Baliza & Queda' }
+    ];
+
+    function isGoalkeeper(athleteOrId) {
+      if (!athleteOrId) return false;
+      if (typeof athleteOrId === 'string') {
+        const ath = (typeof state !== 'undefined' && state?.athletes) ? state.athletes.find(a => a.id === athleteOrId) : null;
+        return ath?.position === 'Goleiro';
+      }
+      return athleteOrId.position === 'Goleiro';
+    }
+
+    function getEvalSchemaForAthlete(athleteOrId) {
+      if (!isGoalkeeper(athleteOrId)) return EVAL_SCHEMA;
+      return EVAL_SCHEMA.map(p => p.key === 'tech' ? { ...p, criteria: GK_TECH_CRITERIA } : p);
+    }
+
     let activeView = 'dashboard';
     let charts = {};
     let confirmCallback = null;
@@ -645,6 +735,8 @@
       trainingSearch: '',
       trLibFocus: 'Todos',
       trLibTechSub: 'Todos',
+      trLibDuration: 'Todos',
+      trLibPlayers: 'Todos',
       trLibSearch: '',
       trLibLimit: 24,
       libraryTab: 'drills',
@@ -710,8 +802,9 @@
     }
 
     function makeEvalRecord(id, athleteId, date, techBase, tactBase, physBase, behBase, strengths, improve, feedback, customTech = null) {
+      const techCriteria = athleteId === 'a1' ? GK_TECH_CRITERIA : EVAL_SCHEMA[0].criteria;
       const details = {
-        tech: customTech || buildCriteriaFromBase(techBase, [0.3, 0.1, -0.1, -0.2, -0.1])(EVAL_SCHEMA[0].criteria),
+        tech: customTech || buildCriteriaFromBase(techBase, [0.3, 0.1, -0.1, -0.2, -0.1])(techCriteria),
         tact: buildCriteriaFromBase(tactBase, [0.2, 0.2, -0.1, -0.1, -0.2])(EVAL_SCHEMA[1].criteria),
         phys: buildCriteriaFromBase(physBase, [0.2, -0.1, 0.1, -0.2, 0.0])(EVAL_SCHEMA[2].criteria),
         beh: buildCriteriaFromBase(behBase, [0.2, 0.1, -0.2, 0.0, -0.1])(EVAL_SCHEMA[3].criteria)
@@ -1144,9 +1237,10 @@
       return (Number(ev.tech) + Number(ev.tact) + Number(ev.phys) + Number(ev.beh)) / 4;
     }
 
-    function getEvalDetails(ev) {
+    function getEvalDetails(ev, athleteOrId = null) {
       const out = {};
-      EVAL_SCHEMA.forEach(p => {
+      const schema = getEvalSchemaForAthlete(athleteOrId || ev?.athleteId);
+      schema.forEach(p => {
         out[p.key] = {};
         const fallback = Number(ev?.[p.key] ?? 7.5);
         p.criteria.forEach(c => {
@@ -2010,7 +2104,8 @@
       const latest = evals[evals.length - 1];
       const att = getAthleteAttendanceStats(ath.id);
       const teamAvg = getTeamPillarAverages();
-      const details = latest ? getEvalDetails(latest) : null;
+      const details = latest ? getEvalDetails(latest, ath) : null;
+      const athSchema = getEvalSchemaForAthlete(ath);
 
       const html = `
         <div class="space-y-5">
@@ -2054,7 +2149,7 @@
 
           ${details ? `
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              ${EVAL_SCHEMA.map(p => `
+              ${athSchema.map(p => `
                 <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60">
                   <div class="flex justify-between text-xs font-bold text-slate-800 mb-1.5">
                     <span>${p.label}</span>
@@ -2708,7 +2803,9 @@
     // ==========================================
     function openPDIGoalModal(preselectAthleteId = null) {
       if (!state.athletes.length) { showToast('Cadastre um atleta primeiro.', 'error'); return; }
-      const allCriteria = EVAL_SCHEMA.flatMap(p => p.criteria.map(c => ({ pillar: p.key, pillarLabel: p.label, key: c.key, label: c.label })));
+      const initAthId = preselectAthleteId || state.athletes[0].id;
+      const getCriteriaForAth = (aId) => getEvalSchemaForAthlete(aId).flatMap(p => p.criteria.map(c => ({ pillar: p.key, pillarLabel: p.label, key: c.key, label: c.label })));
+      const allCriteria = getCriteriaForAth(initAthId);
       const nextMonth = addDaysISO(new Date().toISOString().slice(0, 10), 30);
       const html = `
         <form id="pdi-form" class="space-y-4">
@@ -2746,6 +2843,15 @@
       `;
       function preselectIdSafe(id) { return id || state.athletes[0]?.id; }
       openModal('Nova Meta Individual (PDI)', html);
+      const pdiForm = document.getElementById('pdi-form');
+      const pdiAthSel = pdiForm.querySelector('[name="athleteId"]');
+      const pdiCritSel = pdiForm.querySelector('[name="criterion"]');
+      if (pdiAthSel && pdiCritSel) {
+        pdiAthSel.addEventListener('change', () => {
+          const crits = getCriteriaForAth(pdiAthSel.value);
+          pdiCritSel.innerHTML = crits.map(c => `<option value="${c.pillar}|${c.key}|${escapeHtml(c.label)}">[${c.pillarLabel}] ${c.label}</option>`).join('');
+        });
+      }
       document.getElementById('cancel-pdi').addEventListener('click', closeModal);
       document.getElementById('pdi-form').addEventListener('submit', e => {
         e.preventDefault();
@@ -2882,7 +2988,8 @@
                 const ath = state.athletes.find(a => a.id === ev.athleteId);
                 if (!ath) return '';
                 const overall = evalOverall(ev).toFixed(2);
-                const details = getEvalDetails(ev);
+                const evSchema = getEvalSchemaForAthlete(ath);
+                const details = getEvalDetails(ev, ath);
                 const isExpanded = !!uiState.expandedEvalIds[ev.id];
                 return `
                   <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs">
@@ -2905,7 +3012,7 @@
                     </div>
 
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 my-3">
-                      ${EVAL_SCHEMA.map(p => `
+                      ${evSchema.map(p => `
                         <div class="p-2.5 rounded-xl border text-center ${p.bgClass}">
                           <div class="text-[10px] font-bold uppercase">${p.label}</div>
                           <div class="text-lg font-extrabold mt-0.5">${Number(ev[p.key]).toFixed(1)}</div>
@@ -2915,7 +3022,7 @@
 
                     ${isExpanded ? `
                       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 my-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                        ${EVAL_SCHEMA.map(p => `
+                        ${evSchema.map(p => `
                           <div class="bg-white rounded-xl p-3 border border-slate-200/80">
                             <div class="flex items-center justify-between mb-2">
                               <span class="text-xs font-extrabold text-slate-900">${p.label}</span>
@@ -2997,13 +3104,21 @@
         return;
       }
       const todayIso = new Date().toISOString().slice(0, 10);
-      const initDetails = existingEval ? getEvalDetails(existingEval) : {
-        tech: { passe: 7.5, dominio: 7.5, conducao: 7.5, finalizacao: 7.5, jogoAereo: 7.5 },
-        tact: { posicionamento: 7.5, leitura: 7.5, transicaoOf: 7.5, transicaoDef: 7.5, semBola: 7.5 },
-        phys: { velocidade: 7.5, resistencia: 7.5, agilidade: 7.5, forca: 7.5, intensidade: 7.5 },
-        beh: { disciplina: 8.0, foco: 8.0, lideranca: 8.0, resiliencia: 8.0, coletivo: 8.0 }
-      };
+      let selectedAthleteId = existingEval?.athleteId || preselectAthleteId || state.athletes[0].id;
+      let activeSchema = getEvalSchemaForAthlete(selectedAthleteId);
 
+      function buildInitDetailsForSchema(schema, evObj = null) {
+        if (evObj) return getEvalDetails(evObj, selectedAthleteId);
+        const out = {};
+        schema.forEach(p => {
+          out[p.key] = {};
+          const defVal = p.key === 'beh' ? 8.0 : 7.5;
+          p.criteria.forEach(c => { out[p.key][c.key] = defVal; });
+        });
+        return out;
+      }
+
+      let initDetails = buildInitDetailsForSchema(activeSchema, existingEval);
       let activePillarTab = 'tech';
 
       const html = `
@@ -3012,7 +3127,7 @@
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Atleta *</label>
               <select name="athleteId" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white">
-                ${state.athletes.map(a => `<option value="${a.id}" ${(existingEval?.athleteId || preselectAthleteId) === a.id ? 'selected' : ''}>#${a.number} ${escapeHtml(a.name)}</option>`).join('')}
+                ${state.athletes.map(a => `<option value="${a.id}" ${selectedAthleteId === a.id ? 'selected' : ''}>#${a.number} ${escapeHtml(a.name)} (${escapeHtml(a.position)})</option>`).join('')}
               </select>
             </div>
             <div>
@@ -3026,7 +3141,7 @@
           </div>
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="eval-pillar-tabs">
-            ${EVAL_SCHEMA.map(p => `
+            ${activeSchema.map(p => `
               <button type="button" data-ptab="${p.key}" class="ptab-btn p-2.5 rounded-xl border text-left transition-all ${p.key === 'tech' ? 'ring-2 ring-red-600 border-red-600 bg-red-50/80' : 'border-slate-200 bg-white hover:bg-slate-50'}">
                 <div class="text-[10px] font-bold uppercase text-slate-500">${p.label}</div>
                 <div id="live-pillar-${p.key}" class="text-base font-extrabold text-slate-900">7.5</div>
@@ -3034,39 +3149,18 @@
             `).join('')}
           </div>
 
-          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
-            ${EVAL_SCHEMA.map(p => `
-              <div data-ppanel="${p.key}" class="space-y-3 ${p.key === 'tech' ? '' : 'hidden'}">
-                <div class="flex items-center justify-between border-b border-slate-200 pb-2">
-                  <span class="text-xs font-extrabold text-slate-900">Requisitos Específicos — ${p.label}</span>
-                  <span class="text-[11px] text-slate-500">Média automática dos 5 itens</span>
-                </div>
-                ${p.criteria.map(c => {
-                  const val = Number(initDetails[p.key][c.key]).toFixed(1);
-                  return `
-                    <div>
-                      <div class="flex justify-between text-xs mb-1">
-                        <span class="font-semibold text-slate-700">${c.label}</span>
-                        <span id="lbl-${p.key}-${c.key}" class="font-extrabold text-slate-900 bg-white px-2 py-0.5 rounded-md border border-slate-200">${val}</span>
-                      </div>
-                      <input type="range" min="0" max="10" step="0.1" value="${val}" data-ep="${p.key}" data-ec="${c.key}" class="eval-crit-slider w-full ${p.accentClass}" />
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            `).join('')}
-          </div>
+          <div id="eval-pillar-panels" class="p-4 rounded-2xl bg-slate-50 border border-slate-200"></div>
 
           <div class="space-y-2.5">
             <div class="text-xs font-extrabold text-slate-800">Observações Qualitativas</div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Pontos Fortes</label>
-                <input name="strengths" value="${escapeHtml(existingEval?.strengths || '')}" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300" placeholder="Ex: Passe vertical, tomada de decisão..." />
+                <input name="strengths" value="${escapeHtml(existingEval?.strengths || '')}" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300" placeholder="Ex: Reflexo rápido, passe vertical, decisão..." />
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Pontos a Desenvolver</label>
-                <input name="improve" value="${escapeHtml(existingEval?.improve || '')}" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300" placeholder="Ex: Finalização com perna fraca..." />
+                <input name="improve" value="${escapeHtml(existingEval?.improve || '')}" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300" placeholder="Ex: Saída com os pés, perna fraca..." />
               </div>
             </div>
             <div>
@@ -3084,10 +3178,11 @@
 
       openModal(existingEval ? 'Editar Avaliação Detalhada' : 'Nova Avaliação Detalhada (20 Requisitos)', html, 'max-w-3xl');
       const form = document.getElementById('eval-form');
+      const panelsContainer = document.getElementById('eval-pillar-panels');
 
       function recalcLiveScores() {
         const pillarAvgs = {};
-        EVAL_SCHEMA.forEach(p => {
+        activeSchema.forEach(p => {
           const vals = p.criteria.map(c => Number(initDetails[p.key][c.key]));
           const pAvg = avg(vals);
           pillarAvgs[p.key] = pAvg;
@@ -3099,7 +3194,61 @@
         if (ovEl) ovEl.textContent = overall.toFixed(2);
       }
 
-      recalcLiveScores();
+      function renderPillarPanels() {
+        const gkFlag = isGoalkeeper(selectedAthleteId);
+        panelsContainer.innerHTML = activeSchema.map(p => `
+          <div data-ppanel="${p.key}" class="space-y-3 ${p.key === activePillarTab ? '' : 'hidden'}">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+              <span class="text-xs font-extrabold text-slate-900">Requisitos Específicos — ${p.label}${p.key === 'tech' && gkFlag ? ' (Goleiro)' : ''}</span>
+              <span class="text-[11px] text-slate-500">Média automática dos 5 itens</span>
+            </div>
+            ${p.criteria.map(c => {
+              const val = Number(initDetails[p.key][c.key]).toFixed(1);
+              return `
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="font-semibold text-slate-700">${c.label}</span>
+                    <span id="lbl-${p.key}-${c.key}" class="font-extrabold text-slate-900 bg-white px-2 py-0.5 rounded-md border border-slate-200">${val}</span>
+                  </div>
+                  <input type="range" min="0" max="10" step="0.1" value="${val}" data-ep="${p.key}" data-ec="${c.key}" class="eval-crit-slider w-full ${p.accentClass}" />
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `).join('');
+
+        panelsContainer.querySelectorAll('.eval-crit-slider').forEach(inp => {
+          inp.addEventListener('input', () => {
+            const pk = inp.dataset.ep;
+            const ck = inp.dataset.ec;
+            const v = Number(inp.value);
+            initDetails[pk][ck] = v;
+            const lbl = document.getElementById(`lbl-${pk}-${ck}`);
+            if (lbl) lbl.textContent = v.toFixed(1);
+            recalcLiveScores();
+          });
+        });
+        recalcLiveScores();
+      }
+
+      renderPillarPanels();
+
+      const athSelect = form.querySelector('[name="athleteId"]');
+      athSelect.addEventListener('change', () => {
+        selectedAthleteId = athSelect.value;
+        const newSchema = getEvalSchemaForAthlete(selectedAthleteId);
+        const techChanged = newSchema[0].criteria[0].key !== activeSchema[0].criteria[0].key;
+        activeSchema = newSchema;
+        if (techChanged) {
+          const nextTech = {};
+          const techFallback = Number(avg(Object.values(initDetails.tech)).toFixed(1)) || 7.5;
+          activeSchema[0].criteria.forEach(c => {
+            nextTech[c.key] = existingEval ? Number(existingEval?.details?.tech?.[c.key] ?? techFallback) : 7.5;
+          });
+          initDetails.tech = nextTech;
+        }
+        renderPillarPanels();
+      });
 
       form.querySelectorAll('.ptab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -3114,32 +3263,28 @@
         });
       });
 
-      form.querySelectorAll('.eval-crit-slider').forEach(inp => {
-        inp.addEventListener('input', () => {
-          const pk = inp.dataset.ep;
-          const ck = inp.dataset.ec;
-          const v = Number(inp.value);
-          initDetails[pk][ck] = v;
-          const lbl = document.getElementById(`lbl-${pk}-${ck}`);
-          if (lbl) lbl.textContent = v.toFixed(1);
-          recalcLiveScores();
-        });
-      });
-
       document.getElementById('cancel-eval-form').addEventListener('click', closeModal);
       form.addEventListener('submit', e => {
         e.preventDefault();
         const fd = new FormData(e.target);
-        const tech = Number(avg(Object.values(initDetails.tech)).toFixed(2));
-        const tact = Number(avg(Object.values(initDetails.tact)).toFixed(2));
-        const phys = Number(avg(Object.values(initDetails.phys)).toFixed(2));
-        const beh = Number(avg(Object.values(initDetails.beh)).toFixed(2));
+        const submitSchema = getEvalSchemaForAthlete(fd.get('athleteId'));
+        const cleanDetails = {};
+        submitSchema.forEach(p => {
+          cleanDetails[p.key] = {};
+          p.criteria.forEach(c => {
+            cleanDetails[p.key][c.key] = Number(initDetails[p.key]?.[c.key] ?? 7.5);
+          });
+        });
+        const tech = Number(avg(Object.values(cleanDetails.tech)).toFixed(2));
+        const tact = Number(avg(Object.values(cleanDetails.tact)).toFixed(2));
+        const phys = Number(avg(Object.values(cleanDetails.phys)).toFixed(2));
+        const beh = Number(avg(Object.values(cleanDetails.beh)).toFixed(2));
 
         const payload = {
           id: existingEval ? existingEval.id : uid('e'),
           athleteId: fd.get('athleteId'),
           date: fd.get('date'),
-          details: JSON.parse(JSON.stringify(initDetails)),
+          details: cleanDetails,
           tech, tact, phys, beh,
           strengths: fd.get('strengths').trim(),
           improve: fd.get('improve').trim(),
@@ -3218,7 +3363,7 @@
 
           <div class="premium-card rounded-2xl p-5">
             <h3 class="text-sm font-extrabold text-slate-900">Raio-X de Fundamentos Técnicos & Táticos — ${athA ? escapeHtml(athA.name) : '—'}</h3>
-            <p class="text-xs text-slate-500 mb-3">Notas específicas de Passe, Domínio, Condução, Finalização, Jogo Aéreo e requisitos táticos da última avaliação</p>
+            <p class="text-xs text-slate-500 mb-3">${isGoalkeeper(athA) ? 'Notas específicas de Goleiro (Defesas/Reflexos, Jogo com os Pés, Saída do Gol, Duelo 1x1, Posicionamento) e requisitos táticos da última avaliação' : 'Notas específicas de Passe, Domínio, Condução, Finalização, Jogo Aéreo e requisitos táticos da última avaliação'}</p>
             <div class="relative h-80"><canvas id="chart-stats-criteria"></canvas></div>
           </div>
 
@@ -3379,9 +3524,10 @@
 
       const ctxCrit = document.getElementById('chart-stats-criteria');
       if (ctxCrit) {
-        const detA = latestA ? getEvalDetails(latestA) : null;
+        const detA = latestA ? getEvalDetails(latestA, athA) : null;
+        const schemaA = getEvalSchemaForAthlete(athA);
         const labels = [], values = [], colors = [];
-        [EVAL_SCHEMA[0], EVAL_SCHEMA[1]].forEach(p => {
+        [schemaA[0], schemaA[1]].forEach(p => {
           p.criteria.forEach(c => {
             labels.push(c.label);
             values.push(detA ? detA[p.key][c.key] : 0);
@@ -5008,7 +5154,113 @@
       ['Sequência Rápida de 4 Defesas (Resistência)', 'Goleiros', 16, '4', '4 chutes seguidos em 12 segundos alternando canto esquerdo e direito.', 'Manter técnica limpa mesmo cansado.', 'gk_diving'],
       ['Defesa de Desvio Curto (Bola Desviada)', 'Goleiros', 16, '4', 'Chutes passando por boneco/escudo causando mudança súbita de direção.', 'Reação pura sem antecipar queda.', 'gk_diving'],
       ['Comunicação e Organização da Linha em 1x1', 'Goleiros', 18, '6', 'Goleiro orienta zagueiro na contenção e fecha ângulo se passar.', 'Voz ativa comandando o setor defensivo.', 'gk_1v1'],
-      ['Reposição Rápida de Mão para Contra-Ataque', 'Goleiros', 16, '5', 'Após encaixe de cruzamento, saída imediata lançando o ponta em corrida.', 'Olhar primeiro para o campo aberto após defender.', 'gk_distribution']
+,
+      // +25 TÉCNICO NOVOS (291-315)
+      ['Passe Curto de Primeira em Losango Duplo', 'Técnico', 14, '12', 'Dois losangos espelhados com troca rápida de bolas e movimentação após o passe.', 'Receber já com o corpo perfilado para o lado seguinte.', 'pass_diamond'],
+      ['Passe Firme com Quebra de Pressão em Corredor', 'Técnico', 16, '10', 'Passador espera gatilho de movimento do colega para furar linha de cones.', 'Sincronizar o passe com a desmarcação.', 'third_man'],
+      ['Passe de Trivela (Parte Externa) em Diagonal', 'Técnico', 15, '10', 'Lançamentos médios usando a parte externa do pé para fugir do zagueiro.', 'Aproximar o pé de apoio e girar o quadril.', 'pass_y'],
+      ['Passe de Apoio e Infiltração (Dá e Vai)', 'Técnico', 16, '12', 'Sequência de tabelas curtas terminando em passe em profundidade.', 'Acelerar imediatamente após soltar a bola.', 'third_man'],
+      ['Passe Longo em Movimento para Domínio em Corrida', 'Técnico', 18, '12', 'Meias lançam em diagonal para pontas dominarem sem perder velocidade.', 'Colocar a bola 2 metros à frente do companheiro.', 'rondo_transfer'],
+      ['Finalização após Passe Atrasado (Cut-back Rasteiro)', 'Técnico', 18, '12', 'Ponta chega à linha de fundo e rola para trás para meia bater colocado.', 'Escolher o canto antes de a bola chegar.', 'cross_finish'],
+      ['Finalização de Voleio e Sem-Pulo na Área', 'Técnico', 18, '10', 'Serviços parabólicos da lateral para finalização antes da segunda quicada.', 'Equilíbrio no ar e contato limpo no peito do pé.', 'shooting_box'],
+      ['Finalização Rápida após Giro na Marca do Pênalti', 'Técnico', 18, '10', 'Centroavante recebe marcado de costas, protege e gira batendo em 2 toques.', 'Sentir o marcador para girar para o lado livre.', 'penalty_box'],
+      ['Chute Colocado de Média Distância (20–25m)', 'Técnico', 16, '10', 'Condução curta lateralizada na intermediária e batida com curva no ângulo.', 'Envolver a bola buscando efeito por fora da barreira.', 'shooting_box'],
+      ['Finalização com Perna Não Dominante sob Fadiga', 'Técnico', 18, '10', 'Após sprint curto entre cones, atacante finaliza obrigatoriamente com o pé fraco.', 'Manter calma e postura mesmo com pulso alto.', 'shooting_box'],
+      ['Domínio no Peito + Chute Antes de Cair', 'Técnico', 16, '10', 'Lançamento alto na entrada da área para matar no peito e finalizar rápido.', 'Inclinar levemente o tronco para amortecer à frente.', 'penalty_box'],
+      ['Recepção Orientada Entre 2 Marcadores Passivos', 'Técnico', 15, '12', 'Meia recebe entrelinhas e usa o primeiro toque para escapar da sombra.', 'Olhar antes de receber para decidir o giro.', 'rondo'],
+      ['Controle de Bola Aérea sob Pressão Imediata', 'Técnico', 16, '12', 'Bola alta disputada; recebedor amortece protegendo do marcador que chega.', 'Usar braço e quadril para criar espaço.', 'duel_1v1'],
+      ['Domínio de Bola Quicando em Espaço Curto', 'Técnico', 15, '12', 'Passes irregulares que quicam antes do receptor, exigindo ajuste rápido.', 'Atacar a bola logo após o quique.', 'pass_y'],
+      ['Drible em Espaço Confinado 2x2 (1 Minuto)', 'Técnico', 16, '12', 'Quadrado 8x8m onde dupla tenta manter posse driblando e protegendo.', 'Mudanças curtas de direção e fintas de corpo.', 'duel_1v1'],
+      ['Condução em Velocidade Máxima com Controle', 'Técnico', 15, '12', 'Arrancada de 25m conduzindo com poucos toques sem perder a linha.', 'Adiantar a bola na medida certa da passada.', 'slalom_poles'],
+      ['Drible de Corte para Fora + Cruzamento Rápido', 'Técnico', 18, '10', 'Ponta encara lateral, finta por dentro e sai por fora cruzando tenso.', 'Explosão imediata após o corte.', 'wing_2v1'],
+      ['Duelo 1x1 Frontal em Corredor de 10m', 'Técnico', 18, '10', 'Atacante tem 6 segundos para superar defensor e passar pela linha de fundo.', 'Atacar em velocidade para desequilibrar o marcador.', 'duel_1v1'],
+      ['Cruzamento de Primeira em Bola Rolada pelo Meio', 'Técnico', 18, '12', 'Lateral sobe em velocidade, recebe na corrida e cruza sem dominar.', 'Ajustar o passo antes do contato com a bola.', 'cross_finish'],
+      ['Cruzamento Alto no Segundo Pau para Escora', 'Técnico', 18, '12', 'Bola alçada no segundo poste para atacante escorar de cabeça para o meio.', 'Chegar inteiro no segundo pau para cabecear firme.', 'cross_finish'],
+      ['Cabeceio Defensivo — Afastamento Alto e Longo', 'Técnico', 16, '12', 'Zagueiros treinam impulsão e testada firme tirando a bola da zona central.', 'Atacar a bola no ponto mais alto do salto.', 'corner_def'],
+      ['Desarme Frontal no Tempo Certo (1x1)', 'Técnico', 16, '12', 'Defensor aguarda toque longo do atacante para dar o bote limpo na bola.', 'Não cruzar as pernas antes da decisão.', 'duel_1v1'],
+      ['Pressão e Roubo de Bola em Espaço Lateral', 'Técnico', 18, '12', 'Usar a linha lateral como segundo marcador para forçar erro e desarmar.', 'Fechar o caminho por dentro com o corpo.', 'pressing_trap'],
+      ['Interceptação e Primeiro Passe Limpo (Zagueiro)', 'Técnico', 16, '12', 'Antecipar passe rasteiro e já conectar volante sem dar chutão.', 'Controle orientado logo na interceptação.', 'buildup_3v2'],
+      ['Duelo Aéreo 1x1 com Disputa de Espaço', 'Técnico', 16, '12', 'Lançamentos altos para disputa limpa de corpo e tempo de salto.', 'Tomar a frente antes do salto.', 'corner_def'],
+      // +25 TÁTICO NOVOS (316-340)
+      ['Saída Sustentada 4+1 contra Pressão de 3 Atacantes', 'Tático', 22, '14', 'Linha de 4 + volante constroem contra 3 atacantes buscando o homem livre.', 'Atrair o atacante antes de soltar o passe.', 'buildup_3v2'],
+      ['Construção Curta com Goleiro + 2 Zagueiros (3x2)', 'Tático', 20, '10', 'Goleiro e zagueiros superam dupla de atacantes adversários para sair limpo.', 'Triangulação constante e passe firme no pé bom.', 'buildup_3v2'],
+      ['Saída com Volante Entre os Zagueiros (Salida Lavolpiana)', 'Tático', 22, '14', 'Volante recua entre zagueiros liberando os laterais para avançar no campo.', 'Comunicação clara ao formar a linha de 3.', 'buildup_3v2'],
+      ['Pressão Alta Coordenada por Gatilhos (4-3-3)', 'Tático', 22, '16', 'Time salta junto quando a bola vai para o zagueiro menos técnico rival.', 'Sombra do atacante fecha o passe de retorno.', 'pressing_trap'],
+      ['Basculação Defensiva em Bloco Baixo (4-5-1)', 'Tático', 22, '16', 'Deslocamento lateral coletivo acompanhando inversões rápidas de bola.', 'Manter compactação horizontal de no máximo 30m.', 'compact_442'],
+      ['Pressão Imediata na Perda (Counter-Press 6x6)', 'Tático', 20, '14', 'Quem perde a bola e os 2 colegas mais próximos fecham em triângulo na hora.', 'Impedir o primeiro passe para frente.', 'counter_press'],
+      ['Transição Ofensiva 3x2 com Inferioridade Traseira', 'Tático', 20, '12', 'Ataque rápido após roubada no meio-campo com limite de 6 segundos.', 'Decisão objetiva sem segurar demais a bola.', 'transition_3v2'],
+      ['Contra-Ataque Direto com Pivô e Pontas', 'Tático', 22, '14', 'Ligação rápida no centroavante que escora para pontas atacarem o espaço.', 'Corrida diagonal dos extremos nas costas.', 'transition_3v2'],
+      ['Recomposição Defensiva em Desvantagem (2x3)', 'Tático', 20, '12', 'Dois defensores atrasam avanço de 3 atacantes até chegada do volante.', 'Temporizar protegendo o corredor central.', 'transition_3v2'],
+      ['Ataque Posicional — Triângulo no Corredor Lateral', 'Tático', 22, '14', 'Lateral, meia e ponta criam superioridade 3x2 na beirada do campo.', 'Alternar passes curtos e infiltrações.', 'wing_2v1'],
+      ['Infiltração no Meio-Espaço após Circulação', 'Tático', 22, '16', 'Mover defesa de um lado ao outro até abrir janela de passe entrelinhas.', 'Paciência na posse até o momento certo de acelerar.', 'positional_4v4_3'],
+      ['Ataque ao Bloco Baixo — Inversão + Cruzamento', 'Tático', 24, '16', 'Atrair marcação em um corredor e virar rápido para lateral oposto cruzar.', 'Lateral oposto já sobe aberto esperando a virada.', 'rondo_transfer'],
+      ['Jogo Reduzido 4x4 + 3 Coringas (Posse & Direção)', 'Tático', 22, '11', 'Manter posse usando coringas nos extremos e centro para progredir.', 'Coringas jogam em no máximo 2 toques.', 'positional_4v4_3'],
+      ['Jogo Reduzido 5x5 com 4 Minigols (Amplitude)', 'Tático', 20, '10', 'Dois gols de cada lado estimulam troca de corredor constante.', 'Virar o jogo ao perceber lado congestionado.', 'rondo_transfer'],
+      ['Jogo Reduzido 6x6 + Goleiros (Toque Limitado)', 'Tático', 24, '14', '2 toques no campo defensivo e livre no último terço para acelerar ataque.', 'Qualidade de passe no campo de defesa.', 'buildup_3v2'],
+      ['Jogo Temático 7x7 — Gol Válido Apenas de Primeira', 'Tático', 22, '14', 'Estimula movimentação dentro da área e passes atrasados limpos.', 'Atacar a área com pelo menos 3 jogadores.', 'shooting_box'],
+      ['Jogo Tático 9x9 — Saída vs. Pressão Alta', 'Tático', 25, '18', 'Equipe azul sai do tiro de meta; vermelha pressiona alto para roubar e finalizar.', 'Gatilhos claros para iniciar a pressão.', 'pressing_trap'],
+      ['Cobertura de Zagueiros em Linha de 4', 'Tático', 20, '14', 'Quando um zagueiro sai para dar combate, o outro fecha a diagonal atrás.', 'Nunca sair os dois zagueiros na mesma bola.', 'compact_442'],
+      ['Troca de Marcação em Infiltrações de Meias', 'Tático', 20, '14', 'Comunicação entre volante e zagueiro ao passar jogador que infiltra.', 'Falar alto "é seu / trocou" no cruzamento de corrida.', 'compact_442'],
+      ['Superioridade 4x2 no Meio + Finalização', 'Tático', 20, '12', '4 meias circulam contra 2 marcadores; ao completar 5 passes, lançam atacante.', 'Atrair os 2 marcadores antes do passe vertical.', 'positional_4v4_3'],
+      ['Pressão Pós-Perda com Gol Bônus em 4 Segundos', 'Tático', 20, '14', 'Recuperar e finalizar em até 4s vale 2 pontos no jogo reduzido.', 'Reação instantânea de quem está perto da bola.', 'pressing_5s'],
+      ['Organização Ofensiva 3-2-5 no Último Terço', 'Tático', 24, '16', 'Posicionar 5 atacantes entre os defensores e 2 volantes na sobra.', 'Evitar contra-ataque mantendo os 2 volantes atentos.', 'positional_4v4_3'],
+      ['Saída de Bola com Terceiro Homem pelos Lados', 'Tático', 20, '14', 'Zagueiro toca no ponta que devolve para o volante infiltrar livre.', 'Ponta fecha por dentro atraindo o lateral.', 'third_man'],
+      ['Defesa de Contra-Ataque com Linha Baixa', 'Tático', 20, '14', 'Proteger entrada da área fechando ângulos de chute de média distância.', 'Bloquear linha de chute sem abrir espaço atrás.', 'compact_442'],
+      ['Jogo Coletivo 11x11 — Situações de Placar (Vencendo/Perdendo)', 'Tático', 28, '22', 'Simular últimos 10 min de jogo com um time pressionando e outro controlando.', 'Gestão emocional e leitura de tempo de jogo.', 'positional_4v4_3'],
+      // +15 FÍSICO NOVOS (341-355)
+      ['Sprints Curtos 10m + Desaceleração em 2m', 'Físico', 15, '16', 'Arrancada máxima seguida de frenagem controlada sem deslizar.', 'Abaixar o centro de gravidade na frenagem.', 'rsa_sprints'],
+      ['RSA em Zigue-Zague (20m Ida e Volta)', 'Físico', 18, '16', '6 tiros com mudança de direção a 180° e pausa de 25s entre séries.', 'Plantar o pé firme na virada sem perder equilíbrio.', 'rsa_sprints'],
+      ['Velocidade Máxima Lançada (30m) com Monitoramento', 'Físico', 16, '14', 'Aceleração progressiva de 10m + 20m em velocidade máxima absoluta.', 'Recuperação completa de 90s entre tiros.', 'rsa_sprints'],
+      ['Agilidade Reativa em Cruz (4 Cores)', 'Físico', 15, '14', 'Atleta no centro reage ao comando visual e dispara para o cone indicado.', 'Passos rápidos de ajuste antes do arranque.', 'ladder_sprint'],
+      ['Escada de Agilidade + Mudança de Direção 90°', 'Físico', 15, '16', 'Frequência máxima na escada seguida de corte seco e passe curto.', 'Manter tronco firme e olhar à frente.', 'ladder_sprint'],
+      ['Coordenação em Slalom + Aceleração de 12m', 'Físico', 16, '16', 'Contorno rápido de 5 estacas com explosão linear logo após a última.', 'Braços ativos ajudando na troca de ritmo.', 'slalom_poles'],
+      ['Pliometria Lateral em Mini Barreiras + Equilíbrio', 'Físico', 16, '14', 'Saltos laterais unipodais estabilizando 1 segundo após aterrissar.', 'Joelho alinhado com a ponta do pé na queda.', 'hurdles_plyo'],
+      ['Força Explosiva — Saltos Verticais + Cabeceio', 'Físico', 16, '14', 'Salto máximo sobre barreira baixa seguido de disputa aérea.', 'Subir usando impulso dos braços.', 'hurdles_plyo'],
+      ['Circuito de Força de Core e Estabilidade Lombar', 'Físico', 15, '20', 'Pranchas dinâmicas, ponte unilateral e anti-rotação em duplas.', 'Respiração controlada e abdômen ativado.', 'mobility_core'],
+      ['Resistência Específica — Jogo 4x4 Contínuo (3x3 min)', 'Físico', 18, '16', 'Séries de 3 minutos em campo médio com pausa de 90s para hidratação.', 'Manter intensidade de marcação nos 3 minutos.', 'buildup_3v2'],
+      ['Treino Metabólico em Circuito (Estações c/ Bola)', 'Físico', 20, '18', '4 estações alternando condução rápida, passes, saltos e tiros curtos.', 'Transição ágil entre as estações.', 'ladder_sprint'],
+      ['Resistência de Velocidade — Tiros de 40m (6x)', 'Físico', 18, '16', 'Tiros longos em 90% da velocidade com 45s de pausa ativa.', 'Manter técnica de corrida nos metros finais.', 'rsa_sprints'],
+      ['Prevenção Nórdica de Posteriores (Duplas)', 'Físico', 14, '20', 'Exercício excêntrico controlado em duplas para proteção de isquiotibiais.', 'Descer o máximo controlando com a posterior.', 'mobility_core'],
+      ['Mobilidade de Quadril, Tornozelo e Coluna Torácica', 'Físico', 14, '22', 'Sequência fluida no gramado para ampliar amplitude de movimento.', 'Movimentos lentos sem forçar dor.', 'mobility_core'],
+      ['Regenerativo Pós-Jogo — Trote Leve + Rondo Lúdico', 'Físico', 20, '20', 'Recuperação ativa com baixa carga cardiovascular e soltura muscular.', 'Ritmo leve e ambiente descontraído.', 'rondo'],
+      // +10 AQUECIMENTO NOVOS (356-365)
+      ['Rondo 6x2 com Toque Livre e Troca Rápida', 'Aquecimento', 12, '16', 'Roda ampla para soltar o passe e ativar leitura espacial.', 'Sempre abrir linha de passe diagonal.', 'rondo'],
+      ['Posse de Bola 5x5 sem Gols (Aquecimento Tático)', 'Aquecimento', 14, '10', 'Completar 8 passes seguidos vale 1 ponto em espaço médio.', 'Comunicação e movimentação constante.', 'positional_4v4_3'],
+      ['Aquecimento com Passes em Dupla + Troca de Lugar', 'Aquecimento', 12, '18', 'Passes curtos e médios alternando perna direita e esquerda em movimento.', 'Aumentar intensidade progressivamente.', 'pass_y'],
+      ['Mobilidade Articular + Passes em Triângulo', 'Aquecimento', 12, '18', 'Alterna exercícios de mobilidade dinâmica com sequência de passes.', 'Preparar musculatura e toque na bola.', 'pass_diamond'],
+      ['Ativação com Passes em Zigue-Zague (2 Bolas)', 'Aquecimento', 12, '16', 'Colunas paralelas com passes diagonais e corrida leve até a fila oposta.', 'Foco na precisão desde o primeiro minuto.', 'pass_y'],
+      ['Coordenação de Pés + Reação de Sprint 5m', 'Aquecimento', 12, '18', 'Skipping curto entre pratinhos seguido de arranque leve ao sinal.', 'Acelerar progressivamente sem tranco.', 'ladder_sprint'],
+      ['Aquecimento Pré-Treino com Futevôlei em Quartetos', 'Aquecimento', 12, '16', 'Jogo cooperativo mantendo a bola no ar em espaços demarcados.', 'Ativação lúdica e controle aéreo leve.', 'rondo'],
+      ['Circuito de Agilidade Leve + Domínio Orientado', 'Aquecimento', 14, '16', 'Contorno leve de cones seguido de passe firme e domínio orientado.', 'Qualidade técnica em baixa/média intensidade.', 'slalom_poles'],
+      ['Rondo 4x1 em Quadrado Pequeno (Aquecimento)', 'Aquecimento', 12, '15', 'Grupos de 5 atletas com foco em velocidade de raciocínio e 1-2 toques.', 'Ajustar corpo antes da bola chegar.', 'rondo'],
+      ['Ativação Neuromuscular com Saltitos + Passe', 'Aquecimento', 12, '18', 'Saltitos bilaterais suaves seguidos de devolução de primeira.', 'Tornozelos ativos e atenção ligada.', 'hurdles_plyo'],
+      // +10 BOLA PARADA NOVOS (366-375)
+      ['Escanteio Ofensivo — Bloqueio para Liberar Cabeceador', 'Bola Parada', 18, '16', 'Dois atacantes fazem bloqueio legal abrindo corredor na marca do pênalti.', 'Sincronismo exato com a batida fechada.', 'corner_off'],
+      ['Escanteio Ofensivo — Bola Baixa na 1ª Trave para Desvio', 'Bola Parada', 16, '16', 'Cobrança tensa na altura do joelho/cintura buscando desvio rápido.', 'Atacante da 1ª trave ataca forte o espaço.', 'corner_off'],
+      ['Escanteio Ofensivo — Sobras na Entrada da Área', 'Bola Parada', 16, '16', 'Organizar 2 batedores de meia distância para rebote limpo da defesa.', 'Finalizar rápido evitando contra-ataque.', 'corner_off'],
+      ['Escanteio Defensivo — Marcação Mista (Zona + Individual)', 'Bola Parada', 18, '18', '3 jogadores protegem a pequena área por zona e os demais marcam homem a homem.', 'Não perder o contato visual com a bola e o rival.', 'corner_def'],
+      ['Escanteio Defensivo — Defesa 100% por Zona', 'Bola Parada', 18, '18', 'Linhas posicionadas na pequena área atacando qualquer bola que entrar na zona.', 'Atacar a bola no ponto mais alto sem recuar.', 'corner_def'],
+      ['Falta Frontal — Batida Direta com Barreira e Rebote', 'Bola Parada', 16, '14', 'Batedores treinam colocação por cima da barreira com atacantes no rebote.', 'Atacantes partem no exato momento do chute.', 'freekick_wall'],
+      ['Falta Lateral — Jogada Ensaiada para Infiltração Atrás', 'Bola Parada', 16, '16', 'Passe curto por fora da barreira para meia que cruza rasteiro.', 'Surpreender linha defensiva que espera bola alçada.', 'freekick_wall'],
+      ['Falta Defensiva — Alinhamento de Barreira e Linha', 'Bola Parada', 16, '16', 'Goleiro ajusta barreira e defesa mantém linha alta evitando impedimento.', 'Sair em bloco se a defesa afastar a bola.', 'freekick_wall'],
+      ['Cobrança de Pênaltis — Rotina sob Pressão (Com Torcida/Ruído)', 'Bola Parada', 15, '12', 'Simulação de disputa alternada após fadiga leve com foco em rotina mental.', 'Respirar, definir o canto e manter decisão até o fim.', 'penalty_box'],
+      ['Arremesso Lateral Longo na Área + Desvio na 1ª Trave', 'Bola Parada', 15, '14', 'Bola alçada da lateral direto na pequena área para casquinha para trás.', 'Zagueiros e pivô ocupam a área com força.', 'corner_off'],
+      // +15 GOLEIROS NOVOS (376-390)
+      ['Defesa de Chute Rasteiro nos Cantos (Queda Baixa)', 'Goleiros', 16, '4', 'Sequência de chutes rasteiros exigindo ataque diagonal para frente.', 'Atacar a bola para frente, nunca cair para trás.', 'gk_diving'],
+      ['Defesa em Meia-Altura + Levantada Rápida e Rebote', 'Goleiros', 18, '4', 'Primeira defesa lateral seguida de recuperação imediata para fechar rebote.', 'Pés rápidos após tocar o chão para defender o 2º chute.', 'gk_diving'],
+      ['Reflexo Curto na Pequena Área (Bate-Rebate)', 'Goleiros', 16, '4', 'Finalizações de curta distância (4–6m) com foco em postura baixa e reação.', 'Mãos firmes na altura do peito e base equilibrada.', 'gk_diving'],
+      ['Defesa de Bola Alçada no Ângulo (Mão Trocada)', 'Goleiros', 16, '4', 'Chutes colocados no alto exigindo impulsão lateral e desvio com mão oposta.', 'Empurrar a bola para fora da área, nunca para o meio.', 'gk_diving'],
+      ['Pegada Segura em Chutes Frontais Fortes', 'Goleiros', 15, '4', 'Treino de técnica de encaixe formando "W" com os polegares.', 'Amortecer o impacto trazendo a bola junto ao corpo.', 'gk_diving'],
+      ['Jogo com os Pés — Controle Orientado sob Pressão Frontal', 'Goleiros', 18, '5', 'Goleiro recebe recuo pressionado, tira do atacante com 1º toque e passa.', 'Usar o primeiro toque para abrir ângulo de passe.', 'gk_distribution'],
+      ['Reposição Longa com os Pés (Tiro de Meta / Passe Alto)', 'Goleiros', 18, '6', 'Lançamentos precisos buscando alvos demarcados a 35–45m no campo.', 'Apoio firme e contato limpo na parte inferior da bola.', 'gk_distribution'],
+      ['Passe Curto Quebrando Primeira Linha (Goleiro Construtor)', 'Goleiros', 18, '6', 'Goleiro atrai atacante e encontra volante entre os cones.', 'Calma e leitura corporal do marcador.', 'gk_distribution'],
+      ['Saída do Gol em Cruzamentos Abertos e Fechados', 'Goleiros', 18, '6', 'Leitura da curva da bola para sair encaixando ou socando no ponto mais alto.', 'Joelho alto de proteção na subida.', 'cross_finish'],
+      ['Duelo 1x1 — Fechamento de Ângulo em Velocidade', 'Goleiros', 18, '5', 'Atacante entra livre na área; goleiro encurta espaço e faz bloqueio em cruz.', 'Parar equilibrado no momento exato do chute.', 'gk_1v1'],
+      ['Cobertura de Profundidade Fora da Área (Goleiro Líbero)', 'Goleiros', 18, '6', 'Leitura de passes nas costas da zaga para cortar de cabeça ou pé fora da área.', 'Posicionamento adiantado acompanhando a linha defensiva.', 'gk_1v1'],
+      ['Saída 1x1 com Tempo de Ataque aos Pés do Atacante', 'Goleiros', 16, '5', 'Ler o toque longo do atacante para atacar a bola com segurança.', 'Mãos na frente protegendo o corpo ao fechar a bola.', 'gk_1v1'],
+      ['Defesa em Cobranças de Falta com Barreira Real', 'Goleiros', 16, '6', 'Posicionar barreira de 4 jogadores, ler o batedor e reagir após a bola passar.', 'Não antecipar o passo para trás da barreira.', 'freekick_wall'],
+      ['Defesa de Pênalti — Leitura Corporal e Explosão', 'Goleiros', 16, '4', 'Análise da corrida e pé de apoio do batedor até o último instante.', 'Esperar o máximo possível antes de saltar.', 'penalty_box'],
+      ['Organização de Escanteio Defensivo (Comunicação do Goleiro)', 'Goleiros', 18, '8', 'Goleiro comanda posicionamento da defesa e decide saída na pequena área.', 'Voz firme dizendo "MINHA!" ou "SAI!" com antecedência.', 'corner_def']
     ];
 
     const CATALOG_100_TRAININGS = PRESET_100_TRAININGS_RAW.map((item, idx) => {
@@ -5078,10 +5330,13 @@
             : uiState.trLibFocus === 'Meus Montados'
               ? !!item.isUserSession
               : item.focus === uiState.trLibFocus;
-          const matchTech = (uiState.trLibFocus !== 'Técnico' || uiState.trLibTechSub === 'Todos')
+          const activeSubList = FOCUS_SUBFILTERS[uiState.trLibFocus];
+          const matchSub = (!activeSubList || uiState.trLibTechSub === 'Todos' || item.isUserSession)
             ? true
-            : getTechSubcategory(item) === uiState.trLibTechSub;
-          return matchQ && matchF && matchTech;
+            : getDrillSubcategory(item) === uiState.trLibTechSub;
+          const matchDur = matchDurationFilter(item.duration, uiState.trLibDuration);
+          const matchPly = matchPlayersFilter(item.players, uiState.trLibPlayers);
+          return matchQ && matchF && matchSub && matchDur && matchPly;
         });
 
         const visibleLib = filteredLib.slice(0, uiState.trLibLimit);
@@ -5095,22 +5350,37 @@
                 <button id="tr-tab-bib" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-zinc-950 text-white shadow-xs">Biblioteca de Treinos (${CATALOG_100_TRAININGS.length + state.trainings.length})</button>
               </div>
               <div class="flex flex-wrap items-center gap-2 flex-1 lg:justify-end">
-                <div class="relative flex-1 sm:flex-initial sm:w-64">
+                <div class="relative flex-1 sm:flex-initial sm:w-56">
                   <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3 top-2.5"></i>
-                  <input id="tr-lib-search" type="text" value="${escapeHtml(uiState.trLibSearch)}" placeholder="Buscar entre ${CATALOG_100_TRAININGS.length}+ treinos..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-zinc-300" />
+                  <input id="tr-lib-search" type="text" value="${escapeHtml(uiState.trLibSearch)}" placeholder="Buscar entre ${CATALOG_100_TRAININGS.length} treinos..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-zinc-300" />
                 </div>
                 <select id="tr-lib-focus" class="px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold">
                   <option value="Todos">Todos os tipos (${allCatalog.length})</option>
                   <option value="Meus Montados" ${uiState.trLibFocus === 'Meus Montados' ? 'selected' : ''}>Meus Treinos Montados (${userBuiltAsLib.length})</option>
                   ${DRILL_FOCUSES.map(f => `<option value="${f}" ${uiState.trLibFocus === f ? 'selected' : ''}>${f}</option>`).join('')}
                 </select>
+                <select id="tr-lib-duration" class="px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold">
+                  <option value="Todos" ${uiState.trLibDuration === 'Todos' ? 'selected' : ''}>Qualquer duração</option>
+                  <option value="curto" ${uiState.trLibDuration === 'curto' ? 'selected' : ''}>Rápido (≤ 15 min)</option>
+                  <option value="medio" ${uiState.trLibDuration === 'medio' ? 'selected' : ''}>Médio (16–20 min)</option>
+                  <option value="longo" ${uiState.trLibDuration === 'longo' ? 'selected' : ''}>Longo (21+ min)</option>
+                </select>
+                <select id="tr-lib-players" class="px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold">
+                  <option value="Todos" ${uiState.trLibPlayers === 'Todos' ? 'selected' : ''}>Qualquer grupo</option>
+                  <option value="pequeno" ${uiState.trLibPlayers === 'pequeno' ? 'selected' : ''}>Individual / Duplas (1–6)</option>
+                  <option value="medio" ${uiState.trLibPlayers === 'medio' ? 'selected' : ''}>Grupo Médio (7–14)</option>
+                  <option value="grande" ${uiState.trLibPlayers === 'grande' ? 'selected' : ''}>Elenco / Coletivo (15+)</option>
+                </select>
+                ${(uiState.trLibSearch || uiState.trLibFocus !== 'Todos' || uiState.trLibDuration !== 'Todos' || uiState.trLibPlayers !== 'Todos') ? `
+                  <button id="tr-lib-clear" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-zinc-100 text-zinc-700 hover:bg-zinc-200">Limpar</button>
+                ` : ''}
               </div>
             </div>
 
-            ${uiState.trLibFocus === 'Técnico' ? `
+            ${FOCUS_SUBFILTERS[uiState.trLibFocus] ? `
               <div class="premium-card rounded-2xl p-3 flex flex-wrap items-center gap-1.5">
-                <span class="text-[11px] font-bold text-zinc-500 mr-1">Fundamento Técnico:</span>
-                ${TECH_SUBFILTERS.map(sf => `
+                <span class="text-[11px] font-bold text-zinc-500 mr-1">Subfiltro (${escapeHtml(uiState.trLibFocus)}):</span>
+                ${FOCUS_SUBFILTERS[uiState.trLibFocus].map(sf => `
                   <button data-tr-tech-sub="${sf}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${uiState.trLibTechSub === sf ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">${sf}</button>
                 `).join('')}
               </div>
@@ -5158,7 +5428,14 @@
 
         document.getElementById('tr-tab-sessoes').addEventListener('click', () => { uiState.trainingSubTab = 'sessoes'; renderTrainings(container); lucide.createIcons(); });
         document.getElementById('tr-lib-search').addEventListener('input', e => { uiState.trLibSearch = e.target.value; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
-        document.getElementById('tr-lib-focus').addEventListener('change', e => { uiState.trLibFocus = e.target.value; if (e.target.value !== 'Técnico') uiState.trLibTechSub = 'Todos'; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
+        document.getElementById('tr-lib-focus').addEventListener('change', e => { uiState.trLibFocus = e.target.value; uiState.trLibTechSub = 'Todos'; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
+        document.getElementById('tr-lib-duration').addEventListener('change', e => { uiState.trLibDuration = e.target.value; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
+        document.getElementById('tr-lib-players').addEventListener('change', e => { uiState.trLibPlayers = e.target.value; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
+        const clearLibBtn = document.getElementById('tr-lib-clear');
+        if (clearLibBtn) clearLibBtn.addEventListener('click', () => {
+          uiState.trLibSearch = ''; uiState.trLibFocus = 'Todos'; uiState.trLibTechSub = 'Todos'; uiState.trLibDuration = 'Todos'; uiState.trLibPlayers = 'Todos'; uiState.trLibLimit = 24;
+          renderTrainings(container); lucide.createIcons();
+        });
         container.querySelectorAll('[data-tr-tech-sub]').forEach(btn => btn.addEventListener('click', () => {
           uiState.trLibTechSub = btn.dataset.trTechSub;
           uiState.trLibLimit = 24;
@@ -5533,6 +5810,7 @@
       const pickerResults = document.getElementById('picker-results');
       let pickerFocus = 'Tático';
       let pickerQuery = '';
+      let pickerDur = 'Todos';
 
       const allPickerItems = [
         ...state.drills.map(d => ({ ...d, isCustom: true, image: d.image || generateDrillDiagramSVG(d) })),
@@ -5545,18 +5823,29 @@
         const mainPillsHtml = pickerCats.map(cat => {
           const active = pickerFocus === cat;
           return `<button type="button" data-pcat="${cat}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${active ? 'bg-red-600 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">${cat === 'Meus' ? 'Meus Exercícios' : cat}</button>`;
-        }).join('');
-        const subPillsHtml = pickerFocus === 'Técnico'
+        }).join('') + `
+          <select id="picker-dur-sel" class="ml-auto px-2 py-1 text-[11px] rounded-lg border border-zinc-300 bg-white font-semibold">
+            <option value="Todos" ${pickerDur === 'Todos' ? 'selected' : ''}>Qualquer duração</option>
+            <option value="curto" ${pickerDur === 'curto' ? 'selected' : ''}>≤ 15 min</option>
+            <option value="medio" ${pickerDur === 'medio' ? 'selected' : ''}>16–20 min</option>
+            <option value="longo" ${pickerDur === 'longo' ? 'selected' : ''}>21+ min</option>
+          </select>
+        `;
+        const subList = FOCUS_SUBFILTERS[pickerFocus];
+        const subPillsHtml = subList
           ? `<div class="w-full flex flex-wrap gap-1 pt-1.5 mt-1 border-t border-zinc-200">` +
-            TECH_SUBFILTERS.map(sf => `<button type="button" data-ptech="${sf}" class="px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${pickerTechSub === sf ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'}">${sf}</button>`).join('') +
+            subList.map(sf => `<button type="button" data-ptech="${sf}" class="px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${pickerTechSub === sf ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'}">${sf}</button>`).join('') +
             `</div>`
           : '';
         pickerPills.innerHTML = mainPillsHtml + subPillsHtml;
 
+        const durSel = document.getElementById('picker-dur-sel');
+        if (durSel) durSel.addEventListener('change', e => { pickerDur = e.target.value; renderPicker(); });
+
         pickerPills.querySelectorAll('[data-pcat]').forEach(btn => {
           btn.addEventListener('click', () => {
             pickerFocus = btn.dataset.pcat;
-            if (pickerFocus !== 'Técnico') pickerTechSub = 'Todos';
+            pickerTechSub = 'Todos';
             renderPicker();
           });
         });
@@ -5574,11 +5863,12 @@
             : pickerFocus === 'Meus'
               ? !!item.isCustom
               : item.focus === pickerFocus;
-          const matchTech = (pickerFocus !== 'Técnico' || pickerTechSub === 'Todos')
+          const matchTech = (!FOCUS_SUBFILTERS[pickerFocus] || pickerTechSub === 'Todos')
             ? true
-            : getTechSubcategory(item) === pickerTechSub;
+            : getDrillSubcategory(item) === pickerTechSub;
+          const matchD = matchDurationFilter(item.duration, pickerDur);
           const matchQ = !q || item.title.toLowerCase().includes(q) || (item.description || '').toLowerCase().includes(q);
-          return matchCat && matchTech && matchQ;
+          return matchCat && matchTech && matchD && matchQ;
         });
 
         if (!matched.length) {
@@ -8256,9 +8546,9 @@
         const q = uiState.librarySearch.trim().toLowerCase();
         const matchQ = !q || d.title.toLowerCase().includes(q) || (d.description || '').toLowerCase().includes(q);
         const matchF = uiState.libraryFocusFilter === 'Todos' || d.focus === uiState.libraryFocusFilter;
-        const matchTech = (uiState.libraryFocusFilter !== 'Técnico' || uiState.libraryTechSub === 'Todos')
+        const matchTech = (!FOCUS_SUBFILTERS[uiState.libraryFocusFilter] || uiState.libraryTechSub === 'Todos')
           ? true
-          : getTechSubcategory(d) === uiState.libraryTechSub;
+          : getDrillSubcategory(d) === uiState.libraryTechSub;
         return matchQ && matchF && matchTech;
       });
 
@@ -8285,10 +8575,10 @@
             `}
           </div>
 
-          ${isDrills && uiState.libraryFocusFilter === 'Técnico' ? `
+          ${isDrills && FOCUS_SUBFILTERS[uiState.libraryFocusFilter] ? `
             <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-xs flex flex-wrap items-center gap-1.5">
-              <span class="text-[11px] font-bold text-slate-500 mr-1">Fundamento Técnico:</span>
-              ${TECH_SUBFILTERS.map(sf => `
+              <span class="text-[11px] font-bold text-slate-500 mr-1">Subfiltro (${escapeHtml(uiState.libraryFocusFilter)}):</span>
+              ${FOCUS_SUBFILTERS[uiState.libraryFocusFilter].map(sf => `
                 <button data-lib-tech-sub="${sf}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${uiState.libraryTechSub === sf ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${sf}</button>
               `).join('')}
             </div>
@@ -8358,7 +8648,7 @@
 
       if (isDrills) {
         document.getElementById('lib-search').addEventListener('input', e => { uiState.librarySearch = e.target.value; renderLibrary(container); lucide.createIcons(); });
-        document.getElementById('lib-focus').addEventListener('change', e => { uiState.libraryFocusFilter = e.target.value; if (e.target.value !== 'Técnico') uiState.libraryTechSub = 'Todos'; renderLibrary(container); lucide.createIcons(); });
+        document.getElementById('lib-focus').addEventListener('change', e => { uiState.libraryFocusFilter = e.target.value; uiState.libraryTechSub = 'Todos'; renderLibrary(container); lucide.createIcons(); });
         container.querySelectorAll('[data-lib-tech-sub]').forEach(btn => btn.addEventListener('click', () => {
           uiState.libraryTechSub = btn.dataset.libTechSub;
           renderLibrary(container);
@@ -8657,7 +8947,8 @@
           const evs = getAthleteEvals(ath.id);
           const latest = evs[evs.length - 1];
           const att = getAthleteAttendanceStats(ath.id);
-          const det = latest ? getEvalDetails(latest) : null;
+          const indSchema = getEvalSchemaForAthlete(ath);
+      const det = latest ? getEvalDetails(latest, ath) : null;
           const wl = getAthleteWorkloadSummary(ath.id);
           let mGames = 0, mGoals = 0, mAssists = 0, mMin = 0, mRatingSum = 0;
           (state.matches || []).forEach(m => {
@@ -8697,7 +8988,7 @@
               </div>
 
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                ${EVAL_SCHEMA.map(p => {
+                ${indSchema.map(p => {
                   const val = latest ? Number(latest[p.key]) : 0;
                   return `
                     <div class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
@@ -8725,7 +9016,7 @@
                     <h2 class="text-xs font-extrabold uppercase tracking-wider text-zinc-900">Raio-X dos 20 Fundamentos</h2>
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    ${EVAL_SCHEMA.map(p => `
+                    ${indSchema.map(p => `
                       <div class="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/50">
                         <div class="flex items-center justify-between font-extrabold text-zinc-900 pb-2 mb-2 border-b border-zinc-200">
                           <span>${p.label}</span>
@@ -9629,7 +9920,8 @@
           const evs = getAthleteEvals(ath.id);
           const latest = evs[evs.length - 1];
           const att = getAthleteAttendanceStats(ath.id);
-          const det = latest ? getEvalDetails(latest) : null;
+          const indPdfSchema = getEvalSchemaForAthlete(ath);
+          const det = latest ? getEvalDetails(latest, ath) : null;
           const wl = getAthleteWorkloadSummary(ath.id);
           let mGames = 0, mGoals = 0, mAssists = 0, mMin = 0, mRatingSum = 0;
           (state.matches || []).forEach(m => {
@@ -9735,7 +10027,7 @@
           if (det) {
             drawSectionTitle('Raio-X dos 20 Fundamentos (Última Avaliação)');
             const cRows = [];
-            EVAL_SCHEMA.forEach(p => {
+            indPdfSchema.forEach(p => {
               p.criteria.forEach(c => {
                 cRows.push([p.label, c.label, Number(det[p.key][c.key]).toFixed(1)]);
               });
