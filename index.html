@@ -737,6 +737,7 @@
       trLibTechSub: 'Todos',
       trLibDuration: 'Todos',
       trLibPlayers: 'Todos',
+      trLibView: 'grid',
       trLibSearch: '',
       trLibLimit: 24,
       libraryTab: 'drills',
@@ -5154,7 +5155,7 @@
       ['Sequência Rápida de 4 Defesas (Resistência)', 'Goleiros', 16, '4', '4 chutes seguidos em 12 segundos alternando canto esquerdo e direito.', 'Manter técnica limpa mesmo cansado.', 'gk_diving'],
       ['Defesa de Desvio Curto (Bola Desviada)', 'Goleiros', 16, '4', 'Chutes passando por boneco/escudo causando mudança súbita de direção.', 'Reação pura sem antecipar queda.', 'gk_diving'],
       ['Comunicação e Organização da Linha em 1x1', 'Goleiros', 18, '6', 'Goleiro orienta zagueiro na contenção e fecha ângulo se passar.', 'Voz ativa comandando o setor defensivo.', 'gk_1v1'],
-,
+      ['Reposição Rápida de Mão para Contra-Ataque', 'Goleiros', 16, '5', 'Após encaixe de cruzamento, saída imediata lançando o ponta em corrida.', 'Olhar primeiro para o campo aberto após defender.', 'gk_distribution'],
       // +25 TÉCNICO NOVOS (291-315)
       ['Passe Curto de Primeira em Losango Duplo', 'Técnico', 14, '12', 'Dois losangos espelhados com troca rápida de bolas e movimentação após o passe.', 'Receber já com o corpo perfilado para o lado seguinte.', 'pass_diamond'],
       ['Passe Firme com Quebra de Pressão em Corredor', 'Técnico', 16, '10', 'Passador espera gatilho de movimento do colega para furar linha de cones.', 'Sincronizar o passe com a desmarcação.', 'third_man'],
@@ -5263,7 +5264,7 @@
       ['Organização de Escanteio Defensivo (Comunicação do Goleiro)', 'Goleiros', 18, '8', 'Goleiro comanda posicionamento da defesa e decide saída na pequena área.', 'Voz firme dizendo "MINHA!" ou "SAI!" com antecedência.', 'corner_def']
     ];
 
-    const CATALOG_100_TRAININGS = PRESET_100_TRAININGS_RAW.map((item, idx) => {
+    const CATALOG_100_TRAININGS = PRESET_100_TRAININGS_RAW.filter(item => Array.isArray(item) && item.length >= 7).map((item, idx) => {
       const drill = {
         id: `cat_${idx + 1}`,
         title: item[0],
@@ -5302,12 +5303,61 @@
     // ==========================================
     // 6. TRAINING PLANNER VIEW
     // ==========================================
+    function openCatalogDrillPreviewModal(item) {
+      if (!item) return;
+      const sub = item.isUserSession ? 'Sessão Montada' : getDrillSubcategory(item);
+      const html = `
+        <div class="space-y-4">
+          <div class="rounded-2xl overflow-hidden bg-[#0b3b24] border border-zinc-200 flex items-center justify-center">
+            <img src="${item.image}" alt="${escapeHtml(item.title)}" class="w-full max-h-[320px] object-contain block" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-zinc-950 text-white">${item.isUserSession ? 'MEU TREINO' : escapeHtml(item.focus)}</span>
+            ${sub && sub !== 'Todos' ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-zinc-100 text-zinc-800 border border-zinc-200">${escapeHtml(sub)}</span>` : ''}
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-50 text-red-700 border border-red-200">${item.duration} min</span>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">${escapeHtml(item.players)} atletas</span>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="text-xs font-extrabold text-slate-900">Descrição &amp; Organização</div>
+            <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(item.description || '—')}</p>
+          </div>
+          ${item.coachingPoints ? `
+            <div class="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 space-y-1">
+              <div class="text-xs font-extrabold text-amber-900">Pontos de Coaching / Dicas</div>
+              <p class="text-xs text-amber-900 leading-relaxed">${escapeHtml(item.coachingPoints)}</p>
+            </div>
+          ` : ''}
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" id="close-cat-preview" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-300 text-slate-700">Fechar</button>
+            <button type="button" id="use-cat-preview" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 text-white hover:bg-red-700 shadow-xs">
+              <i data-lucide="plus" class="w-4 h-4"></i> ${item.isUserSession ? 'Reutilizar Sessão' : 'Usar no Treino'}
+            </button>
+          </div>
+        </div>
+      `;
+      openModal(item.title, html, 'max-w-2xl');
+      document.getElementById('close-cat-preview').addEventListener('click', closeModal);
+      document.getElementById('use-cat-preview').addEventListener('click', () => {
+        closeModal();
+        if (item.isUserSession) {
+          const orig = state.trainings.find(t => t.id === item.sourceTrainingId);
+          if (orig) openTrainingFormModal(null, { name: orig.title, category: orig.category, objective: orig.objective, intensity: orig.intensity, blocks: orig.blocks }, null);
+        } else {
+          openTrainingFormModal(null, null, {
+            title: item.title,
+            focus: item.focus,
+            duration: item.duration,
+            description: item.description,
+            image: item.image
+          });
+        }
+      });
+    }
+
     function renderTrainings(container) {
       const isSessoes = uiState.trainingSubTab !== 'biblioteca';
-      const totalLibCount = CATALOG_100_TRAININGS.length + state.trainings.length + state.drills.length;
 
       if (!isSessoes) {
-        // Unified Training Library inside Planejar Treinos: User's Assembled Sessions + Custom Drills + 100 Illustrated Trainings
         const userBuiltAsLib = state.trainings.map((t, i) => ({
           id: 'usr_tr_' + t.id,
           sourceTrainingId: t.id,
@@ -5322,161 +5372,239 @@
         }));
 
         const allCatalog = [...userBuiltAsLib, ...CATALOG_100_TRAININGS];
-        const filteredLib = allCatalog.filter(item => {
-          const q = uiState.trLibSearch.trim().toLowerCase();
-          const matchQ = !q || item.title.toLowerCase().includes(q) || (item.description || '').toLowerCase().includes(q) || (item.focus || '').toLowerCase().includes(q);
-          const matchF = uiState.trLibFocus === 'Todos'
-            ? true
-            : uiState.trLibFocus === 'Meus Montados'
-              ? !!item.isUserSession
-              : item.focus === uiState.trLibFocus;
-          const activeSubList = FOCUS_SUBFILTERS[uiState.trLibFocus];
-          const matchSub = (!activeSubList || uiState.trLibTechSub === 'Todos' || item.isUserSession)
-            ? true
-            : getDrillSubcategory(item) === uiState.trLibTechSub;
-          const matchDur = matchDurationFilter(item.duration, uiState.trLibDuration);
-          const matchPly = matchPlayersFilter(item.players, uiState.trLibPlayers);
-          return matchQ && matchF && matchSub && matchDur && matchPly;
-        });
-
-        const visibleLib = filteredLib.slice(0, uiState.trLibLimit);
+        const focusCounts = { Todos: allCatalog.length, 'Meus Montados': userBuiltAsLib.length };
+        DRILL_FOCUSES.forEach(f => { focusCounts[f] = CATALOG_100_TRAININGS.filter(x => x.focus === f).length; });
 
         container.innerHTML = `
           <div class="space-y-4">
-            <!-- Sub-Tabs Switcher -->
-            <div class="premium-card rounded-2xl p-3.5 flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
-              <div class="inline-flex rounded-xl bg-zinc-100 p-1 self-start">
-                <button id="tr-tab-sessoes" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-zinc-600 hover:text-zinc-900">Minhas Sessões (${state.trainings.length})</button>
-                <button id="tr-tab-bib" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-zinc-950 text-white shadow-xs">Biblioteca de Treinos (${CATALOG_100_TRAININGS.length + state.trainings.length})</button>
-              </div>
-              <div class="flex flex-wrap items-center gap-2 flex-1 lg:justify-end">
-                <div class="relative flex-1 sm:flex-initial sm:w-56">
-                  <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3 top-2.5"></i>
-                  <input id="tr-lib-search" type="text" value="${escapeHtml(uiState.trLibSearch)}" placeholder="Buscar entre ${CATALOG_100_TRAININGS.length} treinos..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-zinc-300" />
+            <!-- Sub-Tabs Switcher & Quick Controls -->
+            <div class="premium-card rounded-2xl p-3.5 space-y-3">
+              <div class="flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+                <div class="inline-flex rounded-xl bg-zinc-100 p-1 self-start">
+                  <button id="tr-tab-sessoes" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-zinc-600 hover:text-zinc-900">Minhas Sessões (${state.trainings.length})</button>
+                  <button id="tr-tab-bib" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-zinc-950 text-white shadow-xs">Biblioteca de Treinos (${allCatalog.length})</button>
                 </div>
-                <select id="tr-lib-focus" class="px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold">
-                  <option value="Todos">Todos os tipos (${allCatalog.length})</option>
-                  <option value="Meus Montados" ${uiState.trLibFocus === 'Meus Montados' ? 'selected' : ''}>Meus Treinos Montados (${userBuiltAsLib.length})</option>
-                  ${DRILL_FOCUSES.map(f => `<option value="${f}" ${uiState.trLibFocus === f ? 'selected' : ''}>${f}</option>`).join('')}
-                </select>
-                <select id="tr-lib-duration" class="px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold">
-                  <option value="Todos" ${uiState.trLibDuration === 'Todos' ? 'selected' : ''}>Qualquer duração</option>
-                  <option value="curto" ${uiState.trLibDuration === 'curto' ? 'selected' : ''}>Rápido (≤ 15 min)</option>
-                  <option value="medio" ${uiState.trLibDuration === 'medio' ? 'selected' : ''}>Médio (16–20 min)</option>
-                  <option value="longo" ${uiState.trLibDuration === 'longo' ? 'selected' : ''}>Longo (21+ min)</option>
-                </select>
-                <select id="tr-lib-players" class="px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold">
-                  <option value="Todos" ${uiState.trLibPlayers === 'Todos' ? 'selected' : ''}>Qualquer grupo</option>
-                  <option value="pequeno" ${uiState.trLibPlayers === 'pequeno' ? 'selected' : ''}>Individual / Duplas (1–6)</option>
-                  <option value="medio" ${uiState.trLibPlayers === 'medio' ? 'selected' : ''}>Grupo Médio (7–14)</option>
-                  <option value="grande" ${uiState.trLibPlayers === 'grande' ? 'selected' : ''}>Elenco / Coletivo (15+)</option>
-                </select>
-                ${(uiState.trLibSearch || uiState.trLibFocus !== 'Todos' || uiState.trLibDuration !== 'Todos' || uiState.trLibPlayers !== 'Todos') ? `
-                  <button id="tr-lib-clear" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-zinc-100 text-zinc-700 hover:bg-zinc-200">Limpar</button>
-                ` : ''}
+                <div class="flex flex-wrap items-center gap-2 flex-1 lg:justify-end">
+                  <div class="relative flex-1 min-w-[180px] sm:max-w-xs">
+                    <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3 top-2.5"></i>
+                    <input id="tr-lib-search" type="text" value="${escapeHtml(uiState.trLibSearch)}" placeholder="Buscar entre ${CATALOG_100_TRAININGS.length} treinos..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-zinc-300" />
+                  </div>
+                  <select id="tr-lib-duration" class="px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold">
+                    <option value="Todos" ${uiState.trLibDuration === 'Todos' ? 'selected' : ''}>Qualquer duração</option>
+                    <option value="curto" ${uiState.trLibDuration === 'curto' ? 'selected' : ''}>Rápido (≤ 15 min)</option>
+                    <option value="medio" ${uiState.trLibDuration === 'medio' ? 'selected' : ''}>Médio (16–20 min)</option>
+                    <option value="longo" ${uiState.trLibDuration === 'longo' ? 'selected' : ''}>Longo (21+ min)</option>
+                  </select>
+                  <select id="tr-lib-players" class="px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold">
+                    <option value="Todos" ${uiState.trLibPlayers === 'Todos' ? 'selected' : ''}>Qualquer grupo</option>
+                    <option value="pequeno" ${uiState.trLibPlayers === 'pequeno' ? 'selected' : ''}>1–6 atletas</option>
+                    <option value="medio" ${uiState.trLibPlayers === 'medio' ? 'selected' : ''}>7–14 atletas</option>
+                    <option value="grande" ${uiState.trLibPlayers === 'grande' ? 'selected' : ''}>15+ atletas</option>
+                  </select>
+                  <div class="inline-flex rounded-xl bg-zinc-100 p-0.5">
+                    <button id="tr-lib-view-grid" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${uiState.trLibView !== 'list' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-500'}" title="Visualização em Grade"><i data-lucide="layout-grid" class="w-3.5 h-3.5"></i></button>
+                    <button id="tr-lib-view-list" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold ${uiState.trLibView === 'list' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-500'}" title="Visualização em Lista"><i data-lucide="list" class="w-3.5 h-3.5"></i></button>
+                  </div>
+                </div>
               </div>
-            </div>
 
-            ${FOCUS_SUBFILTERS[uiState.trLibFocus] ? `
-              <div class="premium-card rounded-2xl p-3 flex flex-wrap items-center gap-1.5">
-                <span class="text-[11px] font-bold text-zinc-500 mr-1">Subfiltro (${escapeHtml(uiState.trLibFocus)}):</span>
-                ${FOCUS_SUBFILTERS[uiState.trLibFocus].map(sf => `
-                  <button data-tr-tech-sub="${sf}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${uiState.trLibTechSub === sf ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">${sf}</button>
+              <!-- Quick Category Chips -->
+              <div id="tr-lib-focus-chips" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-100">
+                ${['Todos', ...DRILL_FOCUSES, 'Meus Montados'].map(f => `
+                  <button type="button" data-tr-lib-cat="${f}" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${uiState.trLibFocus === f ? 'bg-red-600 text-white shadow-xs' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">
+                    ${f} <span class="opacity-75 text-[10px]">(${focusCounts[f] ?? 0})</span>
+                  </button>
                 `).join('')}
               </div>
-            ` : ''}
 
-            <div class="text-xs text-zinc-500 px-1">
-              Exibindo <strong>${visibleLib.length}</strong> de <strong>${filteredLib.length}</strong> treinos ilustrados prontos para reutilizar em 1 clique.
+              <div id="tr-lib-subfilters-wrap"></div>
             </div>
 
-            <!-- Grid of Illustrated Trainings -->
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              ${visibleLib.map(item => `
-                <div class="premium-card rounded-2xl overflow-hidden flex flex-col justify-between">
-                  <div>
-                    <div class="relative bg-zinc-900">
-                      <img src="${item.image}" alt="${escapeHtml(item.title)}" class="w-full h-40 object-cover block" loading="lazy" />
-                      <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${item.isUserSession ? 'bg-red-600 text-white' : 'bg-zinc-950/85 text-white border border-white/15'}">${item.isUserSession ? 'MEU TREINO' : escapeHtml(item.focus)}</span>
-                      <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/95 text-zinc-900">${item.duration} min</span>
-                    </div>
-                    <div class="p-4">
-                      <h3 class="text-sm font-extrabold text-zinc-900 leading-snug">${escapeHtml(item.title)}</h3>
-                      <p class="text-xs text-zinc-600 mt-1.5 line-clamp-2">${escapeHtml(item.description)}</p>
-                      <div class="text-[11px] text-zinc-500 mt-2"><strong>Dica:</strong> ${escapeHtml(item.coachingPoints)}</div>
-                    </div>
-                  </div>
-                  <div class="px-4 pb-4 pt-2 border-t border-zinc-100 flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-semibold text-zinc-500">${escapeHtml(item.players)} atletas</span>
-                    <button data-use-lib-item="${item.id}" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-600 text-white hover:bg-red-700 shadow-xs">
-                      <i data-lucide="plus" class="w-3.5 h-3.5"></i> ${item.isUserSession ? 'Reutilizar Sessão' : 'Usar no Treino'}
-                    </button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-
-            ${visibleLib.length < filteredLib.length ? `
-              <div class="text-center pt-2">
-                <button id="btn-tr-lib-more" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-zinc-950 text-white hover:bg-zinc-800 shadow-xs">
-                  Carregar Mais Treinos (+24 · restam ${filteredLib.length - visibleLib.length})
-                </button>
-              </div>
-            ` : ''}
+            <div id="tr-lib-results-wrap"></div>
           </div>
         `;
 
-        document.getElementById('tr-tab-sessoes').addEventListener('click', () => { uiState.trainingSubTab = 'sessoes'; renderTrainings(container); lucide.createIcons(); });
-        document.getElementById('tr-lib-search').addEventListener('input', e => { uiState.trLibSearch = e.target.value; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
-        document.getElementById('tr-lib-focus').addEventListener('change', e => { uiState.trLibFocus = e.target.value; uiState.trLibTechSub = 'Todos'; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
-        document.getElementById('tr-lib-duration').addEventListener('change', e => { uiState.trLibDuration = e.target.value; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
-        document.getElementById('tr-lib-players').addEventListener('change', e => { uiState.trLibPlayers = e.target.value; uiState.trLibLimit = 24; renderTrainings(container); lucide.createIcons(); });
-        const clearLibBtn = document.getElementById('tr-lib-clear');
-        if (clearLibBtn) clearLibBtn.addEventListener('click', () => {
-          uiState.trLibSearch = ''; uiState.trLibFocus = 'Todos'; uiState.trLibTechSub = 'Todos'; uiState.trLibDuration = 'Todos'; uiState.trLibPlayers = 'Todos'; uiState.trLibLimit = 24;
-          renderTrainings(container); lucide.createIcons();
-        });
-        container.querySelectorAll('[data-tr-tech-sub]').forEach(btn => btn.addEventListener('click', () => {
-          uiState.trLibTechSub = btn.dataset.trTechSub;
-          uiState.trLibLimit = 24;
-          renderTrainings(container);
-          lucide.createIcons();
-        }));
-        const moreBtn = document.getElementById('btn-tr-lib-more');
-        if (moreBtn) moreBtn.addEventListener('click', () => { uiState.trLibLimit += 24; renderTrainings(container); lucide.createIcons(); });
+        const subWrap = document.getElementById('tr-lib-subfilters-wrap');
+        const resultsWrap = document.getElementById('tr-lib-results-wrap');
 
-        container.querySelectorAll('[data-use-lib-item]').forEach(btn => {
-          btn.addEventListener('click', async () => {
-            const id = btn.dataset.useLibItem;
-            const found = allCatalog.find(x => x.id === id);
-            if (!found) return;
-            if (found.isUserSession) {
-              const orig = state.trainings.find(t => t.id === found.sourceTrainingId);
-              if (orig) openTrainingFormModal(null, { name: orig.title, category: orig.category, objective: orig.objective, intensity: orig.intensity, blocks: orig.blocks }, null);
-            } else {
-              const pngImg = await svgDataUrlToPng(found.image);
-              openTrainingFormModal(null, null, {
-                title: found.title,
-                focus: found.focus,
-                duration: found.duration,
-                description: found.description,
-                image: pngImg || found.image
-              });
-            }
+        function renderLibSubfiltersAndResults() {
+          const activeSubList = FOCUS_SUBFILTERS[uiState.trLibFocus];
+          if (activeSubList) {
+            subWrap.innerHTML = `
+              <div class="pt-2 border-t border-zinc-100 flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-bold text-zinc-500 mr-1">Subfiltro (${escapeHtml(uiState.trLibFocus)}):</span>
+                ${activeSubList.map(sf => `
+                  <button type="button" data-tr-tech-sub="${sf}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${uiState.trLibTechSub === sf ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">${sf}</button>
+                `).join('')}
+              </div>
+            `;
+            subWrap.querySelectorAll('[data-tr-tech-sub]').forEach(btn => btn.addEventListener('click', () => {
+              uiState.trLibTechSub = btn.dataset.trTechSub;
+              uiState.trLibLimit = 24;
+              renderLibSubfiltersAndResults();
+            }));
+          } else {
+            subWrap.innerHTML = '';
+          }
+
+          const filteredLib = allCatalog.filter(item => {
+            const q = uiState.trLibSearch.trim().toLowerCase();
+            const matchQ = !q || item.title.toLowerCase().includes(q) || (item.description || '').toLowerCase().includes(q) || (item.coachingPoints || '').toLowerCase().includes(q) || (item.focus || '').toLowerCase().includes(q);
+            const matchF = uiState.trLibFocus === 'Todos'
+              ? true
+              : uiState.trLibFocus === 'Meus Montados'
+                ? !!item.isUserSession
+                : item.focus === uiState.trLibFocus;
+            const matchSub = (!activeSubList || uiState.trLibTechSub === 'Todos' || item.isUserSession)
+              ? true
+              : getDrillSubcategory(item) === uiState.trLibTechSub;
+            const matchDur = matchDurationFilter(item.duration, uiState.trLibDuration);
+            const matchPly = matchPlayersFilter(item.players, uiState.trLibPlayers);
+            return matchQ && matchF && matchSub && matchDur && matchPly;
           });
-        });
+
+          const visibleLib = filteredLib.slice(0, uiState.trLibLimit);
+          const hasAnyFilter = !!(uiState.trLibSearch || uiState.trLibFocus !== 'Todos' || uiState.trLibDuration !== 'Todos' || uiState.trLibPlayers !== 'Todos');
+
+          const isListView = uiState.trLibView === 'list';
+
+          resultsWrap.innerHTML = `
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 px-1">
+                <span>Exibindo <strong>${visibleLib.length}</strong> de <strong>${filteredLib.length}</strong> treinos encontrados (clique no desenho para ampliar).</span>
+                ${hasAnyFilter ? `<button id="tr-lib-clear-btn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-zinc-200 text-zinc-800 hover:bg-zinc-300">Limpar filtros</button>` : ''}
+              </div>
+
+              ${!visibleLib.length ? `
+                <div class="premium-card rounded-2xl p-10 text-center space-y-2">
+                  <p class="text-sm font-bold text-zinc-800">Nenhum treino encontrado com esses filtros.</p>
+                  <button id="tr-lib-reset-empty" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-950 text-white">Mostrar Todos (${allCatalog.length})</button>
+                </div>
+              ` : isListView ? `
+                <div class="space-y-2.5">
+                  ${visibleLib.map(item => `
+                    <div class="premium-card rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center gap-3">
+                      <button type="button" data-preview-lib-item="${item.id}" class="w-full sm:w-40 h-24 rounded-xl overflow-hidden bg-[#0b3b24] shrink-0 border border-zinc-200 cursor-pointer">
+                        <img src="${item.image}" alt="${escapeHtml(item.title)}" class="w-full h-full object-contain block" loading="lazy" />
+                      </button>
+                      <div class="flex-1 min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${item.isUserSession ? 'bg-red-600 text-white' : 'bg-zinc-950 text-white'}">${item.isUserSession ? 'MEU TREINO' : escapeHtml(item.focus)}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-zinc-700">${item.duration} min</span>
+                          <span class="text-[11px] font-semibold text-zinc-500">${escapeHtml(item.players)} atletas</span>
+                        </div>
+                        <h3 class="text-sm font-extrabold text-zinc-900">${escapeHtml(item.title)}</h3>
+                        <p class="text-xs text-zinc-600 mt-0.5 line-clamp-2">${escapeHtml(item.description)}</p>
+                      </div>
+                      <div class="flex sm:flex-col gap-1.5 shrink-0">
+                        <button type="button" data-preview-lib-item="${item.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-100 text-zinc-800 hover:bg-zinc-200">Ver Detalhes</button>
+                        <button type="button" data-use-lib-item="${item.id}" class="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-600 text-white hover:bg-red-700 shadow-xs">
+                          <i data-lucide="plus" class="w-3.5 h-3.5"></i> ${item.isUserSession ? 'Reutilizar' : 'Usar'}
+                        </button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  ${visibleLib.map(item => `
+                    <div class="premium-card rounded-2xl overflow-hidden flex flex-col justify-between">
+                      <div>
+                        <button type="button" data-preview-lib-item="${item.id}" class="w-full relative bg-[#0b3b24] block text-left group cursor-pointer">
+                          <img src="${item.image}" alt="${escapeHtml(item.title)}" class="w-full aspect-[16/10] object-contain block" loading="lazy" />
+                          <span class="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${item.isUserSession ? 'bg-red-600 text-white' : 'bg-zinc-950/85 text-white border border-white/15'}">${item.isUserSession ? 'MEU TREINO' : escapeHtml(item.focus)}</span>
+                          <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/95 text-zinc-900">${item.duration} min</span>
+                          <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/65 text-white opacity-90 group-hover:opacity-100">Ampliar</span>
+                        </button>
+                        <div class="p-4">
+                          <h3 class="text-sm font-extrabold text-zinc-900 leading-snug">${escapeHtml(item.title)}</h3>
+                          <p class="text-xs text-zinc-600 mt-1.5 line-clamp-2">${escapeHtml(item.description)}</p>
+                          <div class="text-[11px] text-zinc-500 mt-2"><strong>Dica:</strong> ${escapeHtml(item.coachingPoints)}</div>
+                        </div>
+                      </div>
+                      <div class="px-4 pb-4 pt-2 border-t border-zinc-100 flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-semibold text-zinc-500">${escapeHtml(item.players)} atletas</span>
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" data-preview-lib-item="${item.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-100 text-zinc-800 hover:bg-zinc-200">Detalhes</button>
+                          <button type="button" data-use-lib-item="${item.id}" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-600 text-white hover:bg-red-700 shadow-xs">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> ${item.isUserSession ? 'Reutilizar' : 'Usar no Treino'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+
+              ${visibleLib.length < filteredLib.length ? `
+                <div class="text-center pt-2">
+                  <button id="btn-tr-lib-more" type="button" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-zinc-950 text-white hover:bg-zinc-800 shadow-xs">
+                    Carregar Mais Treinos (+24 · restam ${filteredLib.length - visibleLib.length})
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+
+          lucide.createIcons();
+
+          const clr1 = document.getElementById('tr-lib-clear-btn');
+          const clr2 = document.getElementById('tr-lib-reset-empty');
+          [clr1, clr2].filter(Boolean).forEach(b => b.addEventListener('click', () => {
+            uiState.trLibSearch = ''; uiState.trLibFocus = 'Todos'; uiState.trLibTechSub = 'Todos'; uiState.trLibDuration = 'Todos'; uiState.trLibPlayers = 'Todos'; uiState.trLibLimit = 24;
+            renderTrainings(container);
+          }));
+
+          const moreBtn = document.getElementById('btn-tr-lib-more');
+          if (moreBtn) moreBtn.addEventListener('click', () => { uiState.trLibLimit += 24; renderLibSubfiltersAndResults(); });
+
+          resultsWrap.querySelectorAll('[data-preview-lib-item]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const found = allCatalog.find(x => x.id === btn.dataset.previewLibItem);
+              if (found) openCatalogDrillPreviewModal(found);
+            });
+          });
+
+          resultsWrap.querySelectorAll('[data-use-lib-item]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const found = allCatalog.find(x => x.id === btn.dataset.useLibItem);
+              if (!found) return;
+              if (found.isUserSession) {
+                const orig = state.trainings.find(t => t.id === found.sourceTrainingId);
+                if (orig) openTrainingFormModal(null, { name: orig.title, category: orig.category, objective: orig.objective, intensity: orig.intensity, blocks: orig.blocks }, null);
+              } else {
+                openTrainingFormModal(null, null, {
+                  title: found.title,
+                  focus: found.focus,
+                  duration: found.duration,
+                  description: found.description,
+                  image: found.image
+                });
+              }
+            });
+          });
+        }
+
+        renderLibSubfiltersAndResults();
+
+        document.getElementById('tr-tab-sessoes').addEventListener('click', () => { uiState.trainingSubTab = 'sessoes'; renderTrainings(container); });
+        document.getElementById('tr-lib-search').addEventListener('input', e => { uiState.trLibSearch = e.target.value; uiState.trLibLimit = 24; renderLibSubfiltersAndResults(); });
+        document.getElementById('tr-lib-duration').addEventListener('change', e => { uiState.trLibDuration = e.target.value; uiState.trLibLimit = 24; renderLibSubfiltersAndResults(); });
+        document.getElementById('tr-lib-players').addEventListener('change', e => { uiState.trLibPlayers = e.target.value; uiState.trLibLimit = 24; renderLibSubfiltersAndResults(); });
+        document.getElementById('tr-lib-view-grid').addEventListener('click', () => { uiState.trLibView = 'grid'; renderTrainings(container); });
+        document.getElementById('tr-lib-view-list').addEventListener('click', () => { uiState.trLibView = 'list'; renderTrainings(container); });
+        container.querySelectorAll('[data-tr-lib-cat]').forEach(btn => btn.addEventListener('click', () => {
+          uiState.trLibFocus = btn.dataset.trLibCat;
+          uiState.trLibTechSub = 'Todos';
+          uiState.trLibLimit = 24;
+          container.querySelectorAll('[data-tr-lib-cat]').forEach(b => {
+            const act = b.dataset.trLibCat === uiState.trLibFocus;
+            b.className = `px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${act ? 'bg-red-600 text-white shadow-xs' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}`;
+          });
+          renderLibSubfiltersAndResults();
+        }));
         return;
       }
-
-      const list = state.trainings
-        .filter(t => {
-          const q = uiState.trainingSearch.trim().toLowerCase();
-          const matchQ = !q || t.title.toLowerCase().includes(q) || (t.objective || '').toLowerCase().includes(q);
-          const matchCat = uiState.trainingCatFilter === 'Todas' || t.category === uiState.trainingCatFilter;
-          const matchSt = uiState.trainingStatusFilter === 'Todos' || t.status === uiState.trainingStatusFilter;
-          return matchQ && matchCat && matchSt;
-        })
-        .sort((a, b) => b.date.localeCompare(a.date));
 
       container.innerHTML = `
         <div class="space-y-4">
@@ -5486,7 +5614,7 @@
               <button id="tr-tab-bib" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-zinc-600 hover:text-zinc-900">Biblioteca de Treinos (${CATALOG_100_TRAININGS.length + state.trainings.length})</button>
             </div>
             <button id="btn-open-tr-lib-quick" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">
-              <i data-lucide="layers" class="w-3.5 h-3.5"></i> Explorar ${CATALOG_100_TRAININGS.length}+ Treinos Ilustrados
+              <i data-lucide="layers" class="w-3.5 h-3.5"></i> Explorar ${CATALOG_100_TRAININGS.length} Treinos Ilustrados
             </button>
           </div>
           <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
@@ -5510,113 +5638,133 @@
             </button>
           </div>
 
-          ${list.length ? `
-            <div class="space-y-4">
-              ${list.map(t => {
-                const totalDur = (t.blocks || []).reduce((s, b) => s + Number(b.duration || 0), 0);
-                return `
-                  <div class="premium-card rounded-2xl p-5">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div class="flex flex-wrap items-center gap-2">
-                          <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(t.title)}</h3>
-                          ${statusBadge(t.status)}
-                          ${statusBadge(t.intensity)}
-                        </div>
-                        <div class="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                          <span><strong>Data:</strong> ${formatDateBR(t.date)} ${t.time ? 'às ' + escapeHtml(t.time) : ''}</span>
-                          <span><strong>Categoria:</strong> ${escapeHtml(t.category)}</span>
-                          <span><strong>Duração:</strong> ${totalDur} min</span>
-                          ${t.location ? `<span><strong>Local:</strong> ${escapeHtml(t.location)}</span>` : ''}
-                        </div>
-                      </div>
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <button data-tr-att="${t.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-700 hover:bg-red-100">Chamada</button>
-                        <button data-tr-save-tpl="${t.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Salvar Modelo</button>
-                        <button data-tr-pdf="${t.id}" class="p-1.5 rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600" title="Gerar PDF"><i data-lucide="file-text" class="w-4 h-4"></i></button>
-                        <button data-tr-edit="${t.id}" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-                        <button data-tr-del="${t.id}" class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Excluir"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
-                      </div>
-                    </div>
-
-                    <div class="mt-3 p-3 rounded-xl bg-red-50/50 border border-red-100 text-xs">
-                      <span class="font-bold text-red-900">Objetivo:</span> <span class="text-slate-700">${escapeHtml(t.objective || '—')}</span>
-                    </div>
-
-                    ${(t.blocks && t.blocks.length) ? `
-                      <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                        ${t.blocks.map((b, idx) => `
-                          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/40 space-y-2">
-                            <div class="flex items-start justify-between gap-2">
-                              <div class="min-w-0">
-                                <div class="text-xs font-bold text-slate-900">${idx + 1}. ${escapeHtml(b.title)}</div>
-                                <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(b.description || '')}</div>
-                              </div>
-                              <div class="text-right shrink-0">
-                                <span class="inline-block px-2 py-0.5 rounded-md bg-red-50 text-red-700 text-[10px] font-bold">${Number(b.duration || 0)} min</span>
-                                <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(b.focus || '')}</div>
-                              </div>
-                            </div>
-                            ${b.image ? `<img src="${b.image}" alt="${escapeHtml(b.title)}" class="w-full max-h-44 object-cover rounded-lg border border-zinc-200" />` : ''}
-                          </div>
-                        `).join('')}
-                      </div>
-                    ` : ''}
-
-                    ${t.notes ? `<p class="text-xs text-slate-500 mt-3 italic"><strong>Obs. da comissão:</strong> ${escapeHtml(t.notes)}</p>` : ''}
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          ` : `
-            <div class="bg-white rounded-2xl p-10 border border-slate-200 text-center">
-              <p class="text-sm font-semibold text-slate-700">Nenhum treino encontrado.</p>
-            </div>
-          `}
+          <div id="tr-sessions-list-wrap"></div>
         </div>
       `;
 
-      document.getElementById('tr-tab-bib').addEventListener('click', () => { uiState.trainingSubTab = 'biblioteca'; renderTrainings(container); lucide.createIcons(); });
-      document.getElementById('btn-open-tr-lib-quick').addEventListener('click', () => { uiState.trainingSubTab = 'biblioteca'; renderTrainings(container); lucide.createIcons(); });
-      document.getElementById('tr-search').addEventListener('input', e => { uiState.trainingSearch = e.target.value; renderTrainings(container); lucide.createIcons(); });
-      document.getElementById('tr-cat').addEventListener('change', e => { uiState.trainingCatFilter = e.target.value; renderTrainings(container); lucide.createIcons(); });
-      document.getElementById('tr-status').addEventListener('change', e => { uiState.trainingStatusFilter = e.target.value; renderTrainings(container); lucide.createIcons(); });
-      document.getElementById('btn-new-training').addEventListener('click', () => openTrainingFormModal());
+      const sessionsWrap = document.getElementById('tr-sessions-list-wrap');
 
-      container.querySelectorAll('[data-tr-att]').forEach(b => b.addEventListener('click', () => {
-        uiState.selectedTrainingForAttendance = b.dataset.trAtt;
-        setView('presenca');
-      }));
-      container.querySelectorAll('[data-tr-pdf]').forEach(b => b.addEventListener('click', () => {
-        uiState.reportType = 'treino';
-        uiState.reportTrainingId = b.dataset.trPdf;
-        setView('relatorios');
-      }));
-      container.querySelectorAll('[data-tr-edit]').forEach(b => b.addEventListener('click', () => openTrainingFormModal(b.dataset.trEdit)));
-      container.querySelectorAll('[data-tr-save-tpl]').forEach(b => b.addEventListener('click', () => {
-        const tr = state.trainings.find(x => x.id === b.dataset.trSaveTpl);
-        if (!tr) return;
-        const dur = (tr.blocks || []).reduce((s, x) => s + Number(x.duration || 0), 0);
-        state.templates.push({
-          id: uid('tpl'),
-          name: `${tr.title} (${dur} min)`,
-          category: tr.category,
-          objective: tr.objective,
-          intensity: tr.intensity,
-          blocks: JSON.parse(JSON.stringify(tr.blocks || []))
-        });
-        saveState();
-        showToast('Sessão salva na Biblioteca de Modelos!');
-      }));
-      container.querySelectorAll('[data-tr-del]').forEach(b => b.addEventListener('click', () => {
-        askConfirm('Excluir Treino', 'Deseja excluir este treino e sua chamada associada?', () => {
-          state.trainings = state.trainings.filter(x => x.id !== b.dataset.trDel);
-          if (state.attendance) delete state.attendance[b.dataset.trDel];
+      function renderSessionsList() {
+        const list = state.trainings
+          .filter(t => {
+            const q = uiState.trainingSearch.trim().toLowerCase();
+            const matchQ = !q || t.title.toLowerCase().includes(q) || (t.objective || '').toLowerCase().includes(q);
+            const matchCat = uiState.trainingCatFilter === 'Todas' || t.category === uiState.trainingCatFilter;
+            const matchSt = uiState.trainingStatusFilter === 'Todos' || t.status === uiState.trainingStatusFilter;
+            return matchQ && matchCat && matchSt;
+          })
+          .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+        sessionsWrap.innerHTML = list.length ? `
+          <div class="space-y-4">
+            ${list.map(t => {
+              const totalDur = (t.blocks || []).reduce((s, b) => s + Number(b.duration || 0), 0);
+              return `
+                <div class="premium-card rounded-2xl p-5">
+                  <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(t.title)}</h3>
+                        ${statusBadge(t.status)}
+                        ${statusBadge(t.intensity)}
+                      </div>
+                      <div class="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                        <span><strong>Data:</strong> ${formatDateBR(t.date)} ${t.time ? 'às ' + escapeHtml(t.time) : ''}</span>
+                        <span><strong>Categoria:</strong> ${escapeHtml(t.category)}</span>
+                        <span><strong>Duração:</strong> ${totalDur} min</span>
+                        ${t.location ? `<span><strong>Local:</strong> ${escapeHtml(t.location)}</span>` : ''}
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <button data-tr-att="${t.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-700 hover:bg-red-100">Chamada</button>
+                      <button data-tr-save-tpl="${t.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Salvar Modelo</button>
+                      <button data-tr-pdf="${t.id}" class="p-1.5 rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600" title="Gerar PDF"><i data-lucide="file-text" class="w-4 h-4"></i></button>
+                      <button data-tr-edit="${t.id}" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                      <button data-tr-del="${t.id}" class="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="Excluir"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                  </div>
+
+                  <div class="mt-3 p-3 rounded-xl bg-red-50/50 border border-red-100 text-xs">
+                    <span class="font-bold text-red-900">Objetivo:</span> <span class="text-slate-700">${escapeHtml(t.objective || '—')}</span>
+                  </div>
+
+                  ${(t.blocks && t.blocks.length) ? `
+                    <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      ${t.blocks.map((b, idx) => `
+                        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/40 space-y-2">
+                          <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                              <div class="text-xs font-bold text-slate-900">${idx + 1}. ${escapeHtml(b.title)}</div>
+                              <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(b.description || '')}</div>
+                            </div>
+                            <div class="text-right shrink-0">
+                              <span class="inline-block px-2 py-0.5 rounded-md bg-red-50 text-red-700 text-[10px] font-bold">${Number(b.duration || 0)} min</span>
+                              <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(b.focus || '')}</div>
+                            </div>
+                          </div>
+                          ${b.image ? `<img src="${b.image}" alt="${escapeHtml(b.title)}" class="w-full max-h-44 object-contain bg-[#0b3b24] rounded-lg border border-zinc-200" />` : ''}
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+
+                  ${t.notes ? `<p class="text-xs text-slate-500 mt-3 italic"><strong>Obs. da comissão:</strong> ${escapeHtml(t.notes)}</p>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `
+          <div class="bg-white rounded-2xl p-10 border border-slate-200 text-center">
+            <p class="text-sm font-semibold text-slate-700">Nenhum treino encontrado.</p>
+          </div>
+        `;
+
+        lucide.createIcons();
+
+        sessionsWrap.querySelectorAll('[data-tr-att]').forEach(b => b.addEventListener('click', () => {
+          uiState.selectedTrainingForAttendance = b.dataset.trAtt;
+          setView('presenca');
+        }));
+        sessionsWrap.querySelectorAll('[data-tr-pdf]').forEach(b => b.addEventListener('click', () => {
+          uiState.reportType = 'treino';
+          uiState.reportTrainingId = b.dataset.trPdf;
+          setView('relatorios');
+        }));
+        sessionsWrap.querySelectorAll('[data-tr-edit]').forEach(b => b.addEventListener('click', () => openTrainingFormModal(b.dataset.trEdit)));
+        sessionsWrap.querySelectorAll('[data-tr-save-tpl]').forEach(b => b.addEventListener('click', () => {
+          const tr = state.trainings.find(x => x.id === b.dataset.trSaveTpl);
+          if (!tr) return;
+          const dur = (tr.blocks || []).reduce((s, x) => s + Number(x.duration || 0), 0);
+          state.templates.push({
+            id: uid('tpl'),
+            name: `${tr.title} (${dur} min)`,
+            category: tr.category,
+            objective: tr.objective,
+            intensity: tr.intensity,
+            blocks: JSON.parse(JSON.stringify(tr.blocks || []))
+          });
           saveState();
-          renderView();
-          showToast('Treino removido.');
-        });
-      }));
+          showToast('Sessão salva na Biblioteca de Modelos!');
+        }));
+        sessionsWrap.querySelectorAll('[data-tr-del]').forEach(b => b.addEventListener('click', () => {
+          askConfirm('Excluir Treino', 'Deseja excluir este treino e sua chamada associada?', () => {
+            state.trainings = state.trainings.filter(x => x.id !== b.dataset.trDel);
+            if (state.attendance) delete state.attendance[b.dataset.trDel];
+            saveState();
+            renderView();
+            showToast('Treino removido.');
+          });
+        }));
+      }
+
+      renderSessionsList();
+
+      document.getElementById('tr-tab-bib').addEventListener('click', () => { uiState.trainingSubTab = 'biblioteca'; renderTrainings(container); });
+      document.getElementById('btn-open-tr-lib-quick').addEventListener('click', () => { uiState.trainingSubTab = 'biblioteca'; renderTrainings(container); });
+      document.getElementById('tr-search').addEventListener('input', e => { uiState.trainingSearch = e.target.value; renderSessionsList(); });
+      document.getElementById('tr-cat').addEventListener('change', e => { uiState.trainingCatFilter = e.target.value; renderSessionsList(); });
+      document.getElementById('tr-status').addEventListener('change', e => { uiState.trainingStatusFilter = e.target.value; renderSessionsList(); });
+      document.getElementById('btn-new-training').addEventListener('click', () => openTrainingFormModal());
     }
 
     function openTrainingFormModal(trainingId = null, prefillFromTemplate = null, prefillDrill = null) {
@@ -5880,7 +6028,7 @@
           <div class="bg-white rounded-xl border border-zinc-200 overflow-hidden flex flex-col justify-between shadow-xs hover:border-red-400 transition-all">
             <div>
               <div class="relative bg-zinc-900">
-                <img src="${item.image}" alt="${escapeHtml(item.title)}" class="w-full h-28 object-cover block" loading="lazy" />
+                <img src="${item.image}" alt="${escapeHtml(item.title)}" class="w-full h-32 object-contain bg-[#0b3b24] block" loading="lazy" />
                 <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-bold bg-zinc-950/85 text-white">${escapeHtml(item.focus)}</span>
                 <span class="absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-bold bg-white/95 text-zinc-900">${item.duration} min</span>
               </div>
@@ -5896,12 +6044,19 @@
         `).join('');
 
         pickerResults.querySelectorAll('[data-pick-drill]').forEach(btn => {
-          btn.addEventListener('click', async () => {
+          btn.addEventListener('click', () => {
             const d = allPickerItems.find(x => x.id === btn.dataset.pickDrill);
             if (!d) return;
-            const imgPng = d.image ? await svgDataUrlToPng(d.image) : null;
-            blocks.push({ title: d.title, focus: d.focus, duration: d.duration, description: d.description, image: imgPng || d.image || null });
+            blocks.push({ title: d.title, focus: d.focus, duration: d.duration, description: d.description, image: d.image || null });
             renderBlocksEditor();
+            btn.textContent = '✓ Adicionado';
+            btn.classList.remove('bg-zinc-950');
+            btn.classList.add('bg-emerald-600');
+            setTimeout(() => {
+              btn.textContent = '+ Adicionar à Sessão';
+              btn.classList.remove('bg-emerald-600');
+              btn.classList.add('bg-zinc-950');
+            }, 900);
             showToast(`"${d.title}" adicionado à sessão!`);
           });
         });
@@ -10218,7 +10373,8 @@ Onde Atacar: ${m.scouting.weaknesses || '—'}`);
           const blocksWithImg = (tr.blocks || []).filter(b => b.image);
           if (blocksWithImg.length) {
             drawSectionTitle('Diagramas Táticos & Imagens Anexadas');
-            blocksWithImg.forEach((b, idx) => {
+            for (let idx = 0; idx < blocksWithImg.length; idx++) {
+              const b = blocksWithImg[idx];
               checkPage(62);
               doc.setFont('helvetica', 'bold');
               doc.setFontSize(8.5);
@@ -10226,13 +10382,16 @@ Onde Atacar: ${m.scouting.weaknesses || '—'}`);
               doc.text(`${idx + 1}. ${b.title}`, margin, y);
               y += 3;
               try {
-                const fmt = b.image.includes('image/png') ? 'PNG' : 'JPEG';
-                doc.setDrawColor(228, 228, 231);
-                doc.roundedRect(margin, y, 100, 54, 2, 2, 'S');
-                doc.addImage(b.image, fmt, margin + 1, y + 1, 98, 52);
-                y += 59;
+                const imgData = b.image.startsWith('data:image/svg+xml') ? await svgDataUrlToPng(b.image) : b.image;
+                if (imgData) {
+                  const fmt = imgData.includes('image/png') ? 'PNG' : 'JPEG';
+                  doc.setDrawColor(228, 228, 231);
+                  doc.roundedRect(margin, y, 100, 54, 2, 2, 'S');
+                  doc.addImage(imgData, fmt, margin + 1, y + 1, 98, 52);
+                  y += 59;
+                } else { y += 4; }
               } catch (e) { y += 4; }
-            });
+            }
           }
           if (tr.notes) {
             drawSectionTitle('Observações da Comissão');
