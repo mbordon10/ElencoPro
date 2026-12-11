@@ -749,9 +749,11 @@
       matchSearch: '',
       matchCatFilter: 'Todas',
       matchStatusFilter: 'Todos',
-      agendaWeekStart: '2026-11-30',
-      agendaSelectedDate: '2026-12-03',
+      agendaWeekStart: '',
+      agendaSelectedDate: '',
       agendaCatFilter: 'Todas',
+      statsSubTab: 'elenco',
+      statsCatFilter: 'Todas',
       tacticalMode: 'jogo',
       reportType: 'geral',
       reportGeralCat: 'Todas',
@@ -3191,8 +3193,22 @@
             ` : '<div class="premium-card rounded-2xl p-10 text-center text-xs text-zinc-500">Nenhuma meta individual (PDI) criada ainda.</div>'}
           </div>
         `;
-        document.getElementById('ev-tab-evals').addEventListener('click', () => { uiState.evalSubTab = 'avaliacoes'; renderEvaluations(container); lucide.createIcons(); });
-        document.getElementById('ev-tab-pdi').addEventListener('click', () => { uiState.evalSubTab = 'pdi'; renderEvaluations(container); lucide.createIcons(); });
+        const pdiTabEvals = document.getElementById('ev-tab-evals');
+        const pdiTabPdi = document.getElementById('ev-tab-pdi');
+        if (pdiTabEvals) pdiTabEvals.addEventListener('click', () => {
+          uiState.evalSubTab = 'avaliacoes';
+          activeView = 'avaliacoes';
+          document.querySelectorAll('[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === 'avaliacoes'));
+          renderEvaluations(container);
+          lucide.createIcons();
+        });
+        if (pdiTabPdi) pdiTabPdi.addEventListener('click', () => {
+          uiState.evalSubTab = 'pdi';
+          activeView = 'pdi';
+          document.querySelectorAll('[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === 'pdi'));
+          renderEvaluations(container);
+          lucide.createIcons();
+        });
       document.getElementById('eval-ath-filter').addEventListener('change', e => { uiState.evalAthleteFilter = e.target.value; renderEvaluations(container); lucide.createIcons(); });
         document.getElementById('btn-new-pdi').addEventListener('click', () => openPDIGoalModal());
         container.querySelectorAll('[data-done-pdi]').forEach(b => b.addEventListener('click', () => {
@@ -3343,6 +3359,22 @@
       if (evalEvoCanvas && uiState.evalAthleteFilter !== 'Todos') {
         charts.evalEvoChart = buildAthleteEvolutionChart(evalEvoCanvas, uiState.evalAthleteFilter);
       }
+      const evTabEvals = document.getElementById('ev-tab-evals');
+      const evTabPdi = document.getElementById('ev-tab-pdi');
+      if (evTabEvals) evTabEvals.addEventListener('click', () => {
+        uiState.evalSubTab = 'avaliacoes';
+        activeView = 'avaliacoes';
+        document.querySelectorAll('[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === 'avaliacoes'));
+        renderEvaluations(container);
+        lucide.createIcons();
+      });
+      if (evTabPdi) evTabPdi.addEventListener('click', () => {
+        uiState.evalSubTab = 'pdi';
+        activeView = 'pdi';
+        document.querySelectorAll('[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === 'pdi'));
+        renderEvaluations(container);
+        lucide.createIcons();
+      });
       document.getElementById('eval-ath-filter').addEventListener('change', e => { uiState.evalAthleteFilter = e.target.value; renderEvaluations(container); lucide.createIcons(); });
       document.getElementById('btn-new-eval').addEventListener('click', () => openEvaluationFormModal());
       container.querySelectorAll('[data-toggle-eval]').forEach(b => b.addEventListener('click', () => {
@@ -3576,13 +3608,20 @@
     // 5. STATISTICS VIEW
     // ==========================================
     function renderStatistics(container) {
+      const subTab = uiState.statsSubTab || 'elenco';
+      const catFilter = uiState.statsCatFilter || 'Todas';
+      const filteredAthletes = catFilter === 'Todas'
+        ? state.athletes
+        : state.athletes.filter(a => a.category === catFilter);
+
       if (!uiState.statsAthleteA || !state.athletes.find(a => a.id === uiState.statsAthleteA)) {
         uiState.statsAthleteA = state.athletes[0]?.id || null;
       }
       const athA = state.athletes.find(a => a.id === uiState.statsAthleteA);
       const athB = uiState.statsAthleteB !== 'media' ? state.athletes.find(a => a.id === uiState.statsAthleteB) : null;
 
-      const ranking = state.athletes.map(a => {
+      const sq = getSquadReportStats(filteredAthletes);
+      const ranking = filteredAthletes.map(a => {
         const evals = getAthleteEvals(a.id);
         const latest = evals[evals.length - 1];
         const prev = evals.length > 1 ? evals[evals.length - 2] : null;
@@ -3592,8 +3631,373 @@
         return { athlete: a, latest, score, delta, att };
       }).sort((a, b) => b.score - a.score);
 
+      const isDarkSt = document.body.classList.contains('dark-pro');
+
+      const topSwitcherHtml = `
+        <div class="premium-card rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="inline-flex rounded-xl bg-zinc-100 p-1 self-start">
+            <button id="stats-tab-elenco" class="px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${subTab === 'elenco' ? 'bg-zinc-950 text-white shadow-xs' : 'text-zinc-600 hover:text-zinc-900'}">
+              Dados Gerais do Elenco
+            </button>
+            <button id="stats-tab-individual" class="px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${subTab === 'individual' ? 'bg-zinc-950 text-white shadow-xs' : 'text-zinc-600 hover:text-zinc-900'}">
+              Análise Individual do Atleta
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            ${subTab === 'elenco' ? `
+              <select id="stats-cat-filter" class="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white font-semibold text-slate-700">
+                <option value="Todas" ${catFilter === 'Todas' ? 'selected' : ''}>Todas as categorias (${state.athletes.length})</option>
+                ${CATEGORIES.map(c => {
+                  const cnt = state.athletes.filter(a => a.category === c).length;
+                  return `<option value="${c}" ${catFilter === c ? 'selected' : ''}>${c} (${cnt})</option>`;
+                }).join('')}
+              </select>
+            ` : ''}
+            <button id="btn-export-csv" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 shrink-0">
+              <i data-lucide="download" class="w-3.5 h-3.5 text-red-600"></i> Exportar CSV
+            </button>
+          </div>
+        </div>
+      `;
+
+      // =====================================================
+      // SUB-ABA 1 (CAPA PADRÃO): DADOS GERAIS DO ELENCO
+      // =====================================================
+      if (subTab !== 'individual') {
+        const pillarsList = [
+          { name: 'Técnica', val: sq.teamAvg.tech },
+          { name: 'Tática', val: sq.teamAvg.tact },
+          { name: 'Física', val: sq.teamAvg.phys },
+          { name: 'Comportamental', val: sq.teamAvg.beh }
+        ];
+        const bestPillar = [...pillarsList].sort((a, b) => b.val - a.val)[0];
+        const posEntries = Object.entries(sq.byPosition || {}).sort((a, b) => b[1] - a[1]);
+
+        container.innerHTML = `
+          <div class="space-y-6">
+            ${topSwitcherHtml}
+
+            <!-- KPIs Gerais do Elenco -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div class="premium-card rounded-2xl p-4">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Elenco Ativo</span>
+                  <span class="w-8 h-8 rounded-xl bg-red-50 text-red-600 flex items-center justify-center"><i data-lucide="users" class="w-4 h-4"></i></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                  <span class="text-2xl font-extrabold text-slate-900 tabular-nums">${sq.total}</span>
+                  <span class="text-xs font-semibold text-slate-500">atletas</span>
+                </div>
+                <div class="mt-1.5 text-[11px] text-slate-500">
+                  <strong class="text-emerald-700">${sq.avail}</strong> disponíveis · <strong class="text-amber-700">${sq.dmCount}</strong> DM/Transição · Idade méd. <strong>${sq.avgAge}</strong>
+                </div>
+              </div>
+
+              <div class="premium-card rounded-2xl p-4">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Média Geral do Elenco</span>
+                  <span class="w-8 h-8 rounded-xl bg-zinc-900 text-white flex items-center justify-center"><i data-lucide="award" class="w-4 h-4 text-red-400"></i></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                  <span class="text-2xl font-extrabold text-red-700 tabular-nums">${sq.teamAvg.overall ? sq.teamAvg.overall.toFixed(1) : '—'}</span>
+                  <span class="text-xs font-semibold text-slate-400">/ 10</span>
+                </div>
+                <div class="mt-1.5 text-[11px] text-slate-500">
+                  Destaque: <strong class="text-slate-800">${bestPillar && bestPillar.val > 0 ? `${bestPillar.name} (${bestPillar.val.toFixed(1)})` : 'Sem avaliações'}</strong>
+                </div>
+              </div>
+
+              <div class="premium-card rounded-2xl p-4">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Assiduidade &amp; Carga</span>
+                  <span class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="activity" class="w-4 h-4"></i></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                  <span class="text-2xl font-extrabold text-slate-900 tabular-nums">${sq.avgAttRate}%</span>
+                  <span class="text-xs font-semibold text-slate-500">presença</span>
+                </div>
+                <div class="mt-1.5 text-[11px] text-slate-500">
+                  RPE médio: <strong class="text-slate-800">${sq.avgRpe}</strong> · ${sq.completedTrainings} treinos realizados
+                </div>
+              </div>
+
+              <div class="premium-card rounded-2xl p-4">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Campanha da Equipe</span>
+                  <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="trophy" class="w-4 h-4"></i></span>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                  <span class="text-2xl font-extrabold text-slate-900 tabular-nums">${sq.aproveitamento}%</span>
+                  <span class="text-xs font-semibold text-slate-500">${sq.wins}V · ${sq.draws}E · ${sq.losses}D</span>
+                </div>
+                <div class="mt-1.5 text-[11px] text-slate-500">
+                  Gols: <strong class="text-emerald-700">${sq.gf} GP</strong> / <strong class="text-rose-600">${sq.ga} GC</strong> (SG ${sq.sg >= 0 ? '+' : ''}${sq.sg})
+                </div>
+              </div>
+            </div>
+
+            <!-- Gráficos Coletivos do Elenco -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="premium-card rounded-2xl p-5">
+                <h3 class="text-sm font-extrabold text-slate-900">Média Coletiva por Pilar</h3>
+                <p class="text-xs text-slate-500 mb-3">Desempenho médio do elenco nos 4 pilares e nota geral (escala 0–10)</p>
+                <div class="relative h-72"><canvas id="chart-stats-squad-pillars"></canvas></div>
+              </div>
+              <div class="premium-card rounded-2xl p-5">
+                <h3 class="text-sm font-extrabold text-slate-900">Evolução Geral do Elenco por Data</h3>
+                <p class="text-xs text-slate-500 mb-3">Média coletiva das avaliações registradas ao longo do período</p>
+                <div class="relative h-72"><canvas id="chart-stats-squad-evo"></canvas></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div class="premium-card rounded-2xl p-5">
+                <h3 class="text-sm font-extrabold text-slate-900">Distribuição por Posição</h3>
+                <p class="text-xs text-slate-500 mb-3">Equilíbrio do elenco por setor de campo</p>
+                <div class="relative h-64"><canvas id="chart-stats-squad-pos"></canvas></div>
+              </div>
+              <div class="lg:col-span-2 premium-card rounded-2xl p-5">
+                <h3 class="text-sm font-extrabold text-slate-900">Presença (%) e Carga Percebida (RPE Médio × 10)</h3>
+                <p class="text-xs text-slate-500 mb-3">Comparativo quantitativo de frequência e esforço de todo o elenco</p>
+                <div class="relative h-64"><canvas id="chart-stats-att"></canvas></div>
+              </div>
+            </div>
+
+            <!-- Destaques Coletivos -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div class="premium-card rounded-2xl p-4">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-red-600 mb-2">Top Nota Média</div>
+                ${sq.topEval.length ? sq.topEval.map((r, i) => `
+                  <button data-open-ind-ath="${r.ath.id}" class="w-full flex items-center justify-between py-1.5 px-2 rounded-lg hover:bg-slate-50 text-left text-xs transition-colors">
+                    <span class="font-semibold text-slate-800 truncate">${i + 1}. #${r.ath.number} ${escapeHtml(r.ath.name)}</span>
+                    <span class="font-extrabold text-red-700 tabular-nums ml-2">${r.overall.toFixed(1)}</span>
+                  </button>
+                `).join('') : '<p class="text-xs text-slate-400">Sem avaliações registradas.</p>'}
+              </div>
+              <div class="premium-card rounded-2xl p-4">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 mb-2">Top Participações em Gols (G+A)</div>
+                ${sq.topGA.length ? sq.topGA.map((r, i) => `
+                  <button data-open-ind-ath="${r.ath.id}" class="w-full flex items-center justify-between py-1.5 px-2 rounded-lg hover:bg-slate-50 text-left text-xs transition-colors">
+                    <span class="font-semibold text-slate-800 truncate">${i + 1}. #${r.ath.number} ${escapeHtml(r.ath.name)}</span>
+                    <span class="font-extrabold text-emerald-700 tabular-nums ml-2">${r.goals}G · ${r.assists}A</span>
+                  </button>
+                `).join('') : '<p class="text-xs text-slate-400">Sem gols/assistências em jogos finalizados.</p>'}
+              </div>
+              <div class="premium-card rounded-2xl p-4">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-blue-700 mb-2">Top Assiduidade em Treinos</div>
+                ${sq.topAttendance.length ? sq.topAttendance.map((r, i) => `
+                  <button data-open-ind-ath="${r.ath.id}" class="w-full flex items-center justify-between py-1.5 px-2 rounded-lg hover:bg-slate-50 text-left text-xs transition-colors">
+                    <span class="font-semibold text-slate-800 truncate">${i + 1}. #${r.ath.number} ${escapeHtml(r.ath.name)}</span>
+                    <span class="font-extrabold text-blue-700 tabular-nums ml-2">${r.att.rate}%</span>
+                  </button>
+                `).join('') : '<p class="text-xs text-slate-400">Sem registros de presença.</p>'}
+              </div>
+            </div>
+
+            <!-- Ranking Quantitativo do Elenco -->
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+              <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900">Ranking Quantitativo do Elenco</h3>
+                  <p class="text-[11px] text-slate-500">Clique em qualquer atleta para abrir a análise individual detalhada</p>
+                </div>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                      <th class="py-2.5 px-4">Atleta</th>
+                      <th class="py-2.5 px-2 text-center">Téc</th>
+                      <th class="py-2.5 px-2 text-center">Tát</th>
+                      <th class="py-2.5 px-2 text-center">Fís</th>
+                      <th class="py-2.5 px-2 text-center">Comp</th>
+                      <th class="py-2.5 px-3 text-center">Média</th>
+                      <th class="py-2.5 px-3 text-center">Evolução</th>
+                      <th class="py-2.5 px-3 text-center">Presença</th>
+                      <th class="py-2.5 px-3 text-right">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${ranking.length ? ranking.map(r => `
+                      <tr class="hover:bg-slate-50/80">
+                        <td class="py-2.5 px-4 font-semibold text-slate-900">#${r.athlete.number} ${escapeHtml(r.athlete.name)} <span class="text-slate-400 font-normal">(${escapeHtml(r.athlete.position)})</span></td>
+                        <td class="py-2.5 px-2 text-center">${r.latest ? Number(r.latest.tech).toFixed(1) : '—'}</td>
+                        <td class="py-2.5 px-2 text-center">${r.latest ? Number(r.latest.tact).toFixed(1) : '—'}</td>
+                        <td class="py-2.5 px-2 text-center">${r.latest ? Number(r.latest.phys).toFixed(1) : '—'}</td>
+                        <td class="py-2.5 px-2 text-center">${r.latest ? Number(r.latest.beh).toFixed(1) : '—'}</td>
+                        <td class="py-2.5 px-3 text-center font-extrabold text-red-700">${r.latest ? r.score.toFixed(1) : '—'}</td>
+                        <td class="py-2.5 px-3 text-center font-semibold ${r.delta > 0 ? 'text-emerald-600' : r.delta < 0 ? 'text-rose-600' : 'text-slate-400'}">
+                          ${r.delta !== null ? (r.delta > 0 ? '+' : '') + r.delta.toFixed(1) : '—'}
+                        </td>
+                        <td class="py-2.5 px-3 text-center">${r.att.total ? r.att.rate + '%' : '—'}</td>
+                        <td class="py-2.5 px-3 text-right">
+                          <button data-open-ind-ath="${r.athlete.id}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-zinc-100 text-zinc-800 hover:bg-red-600 hover:text-white transition-colors">Analisar →</button>
+                        </td>
+                      </tr>
+                    `).join('') : `
+                      <tr><td colspan="9" class="py-8 text-center text-slate-400">Nenhum atleta encontrado nesta categoria.</td></tr>
+                    `}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('stats-tab-elenco').addEventListener('click', () => { uiState.statsSubTab = 'elenco'; renderStatistics(container); lucide.createIcons(); });
+        document.getElementById('stats-tab-individual').addEventListener('click', () => { uiState.statsSubTab = 'individual'; renderStatistics(container); lucide.createIcons(); });
+        const catSel = document.getElementById('stats-cat-filter');
+        if (catSel) catSel.addEventListener('change', e => { uiState.statsCatFilter = e.target.value; renderStatistics(container); lucide.createIcons(); });
+        document.getElementById('btn-export-csv').addEventListener('click', exportRankingCSV);
+        container.querySelectorAll('[data-open-ind-ath]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            uiState.statsAthleteA = btn.dataset.openIndAth;
+            uiState.statsSubTab = 'individual';
+            renderStatistics(container);
+            lucide.createIcons();
+          });
+        });
+
+        // Chart 1: Média Coletiva por Pilar
+        const ctxSquadPillars = document.getElementById('chart-stats-squad-pillars');
+        if (ctxSquadPillars) {
+          charts.statsSquadPillars = new Chart(ctxSquadPillars, {
+            type: 'bar',
+            data: {
+              labels: ['Técnica', 'Tática', 'Física', 'Comportamental', 'Média Geral'],
+              datasets: [{
+                label: 'Média do Elenco',
+                data: [
+                  Number((sq.teamAvg.tech || 0).toFixed(2)),
+                  Number((sq.teamAvg.tact || 0).toFixed(2)),
+                  Number((sq.teamAvg.phys || 0).toFixed(2)),
+                  Number((sq.teamAvg.beh || 0).toFixed(2)),
+                  Number((sq.teamAvg.overall || 0).toFixed(2))
+                ],
+                backgroundColor: ['#2563eb', '#7c3aed', '#ea580c', '#0891b2', '#dc2626'],
+                borderRadius: 8,
+                barThickness: 28
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              scales: {
+                x: { min: 0, max: 10, ticks: { stepSize: 2, font: { size: 11, weight: '600' } } },
+                y: { grid: { display: false }, ticks: { font: { size: 12, weight: '700' } } }
+              },
+              plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: (ctx) => ` Média do Elenco: ${Number(ctx.raw).toFixed(2)} / 10` } }
+              }
+            }
+          });
+        }
+
+        // Chart 2: Evolução Geral do Elenco por Data
+        const ctxSquadEvo = document.getElementById('chart-stats-squad-evo');
+        if (ctxSquadEvo) {
+          const subsetIds = new Set(filteredAthletes.map(a => a.id));
+          const byDate = {};
+          (state.evaluations || []).filter(e => subsetIds.has(e.athleteId)).forEach(e => {
+            if (!byDate[e.date]) byDate[e.date] = [];
+            byDate[e.date].push(e);
+          });
+          const sortedDates = Object.keys(byDate).sort();
+          charts.statsSquadEvo = new Chart(ctxSquadEvo, {
+            type: 'line',
+            data: {
+              labels: sortedDates.length ? sortedDates.map(d => formatDateBR(d)) : ['Sem histórico'],
+              datasets: [
+                { label: 'Média Geral', data: sortedDates.map(d => Number(avg(byDate[d].map(evalOverall)).toFixed(2))), borderColor: isDarkSt ? '#f4f4f5' : '#09090b', backgroundColor: isDarkSt ? '#f4f4f5' : '#09090b', borderWidth: 3, pointRadius: 4, tension: 0.35 },
+                { label: 'Técnica', data: sortedDates.map(d => Number(avg(byDate[d].map(e => Number(e.tech))).toFixed(2))), borderColor: '#2563eb', borderWidth: 2, pointRadius: 3, tension: 0.35 },
+                { label: 'Tática', data: sortedDates.map(d => Number(avg(byDate[d].map(e => Number(e.tact))).toFixed(2))), borderColor: '#7c3aed', borderWidth: 2, pointRadius: 3, tension: 0.35 },
+                { label: 'Física', data: sortedDates.map(d => Number(avg(byDate[d].map(e => Number(e.phys))).toFixed(2))), borderColor: '#ea580c', borderWidth: 2, pointRadius: 3, tension: 0.35 },
+                { label: 'Comportamental', data: sortedDates.map(d => Number(avg(byDate[d].map(e => Number(e.beh))).toFixed(2))), borderColor: '#0891b2', borderWidth: 2, pointRadius: 3, tension: 0.35 }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              interaction: { mode: 'index', intersect: false },
+              scales: {
+                y: { suggestedMin: 5, max: 10, ticks: { stepSize: 1, font: { size: 11, weight: '600' } } },
+                x: { ticks: { font: { size: 11, weight: '600' } } }
+              },
+              plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 12, font: { size: 11, weight: '600' } } } }
+            }
+          });
+        }
+
+        // Chart 3: Distribuição por Posição
+        const ctxSquadPos = document.getElementById('chart-stats-squad-pos');
+        if (ctxSquadPos) {
+          const palette = ['#dc2626', '#18181b', '#2563eb', '#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#d97706', '#64748b'];
+          charts.statsSquadPos = new Chart(ctxSquadPos, {
+            type: 'doughnut',
+            data: {
+              labels: posEntries.length ? posEntries.map(x => x[0]) : ['Sem atletas'],
+              datasets: [{
+                data: posEntries.length ? posEntries.map(x => x[1]) : [1],
+                backgroundColor: posEntries.length ? posEntries.map((_, i) => palette[i % palette.length]) : ['#e2e8f0'],
+                borderWidth: 2,
+                borderColor: isDarkSt ? '#18181b' : '#ffffff'
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '58%',
+              plugins: {
+                legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 10, font: { size: 11, weight: '600' } } }
+              }
+            }
+          });
+        }
+
+        // Chart 4: Presença (%) e Carga Percebida (RPE Médio × 10)
+        const ctxAtt = document.getElementById('chart-stats-att');
+        if (ctxAtt) {
+          charts.statsAtt = new Chart(ctxAtt, {
+            type: 'bar',
+            data: {
+              labels: filteredAthletes.map(a => `#${a.number} ${a.name.split(' ')[0]}`),
+              datasets: [
+                { label: 'Presença (%)', data: filteredAthletes.map(a => getAthleteAttendanceStats(a.id).rate), backgroundColor: '#dc2626', borderRadius: 6 },
+                { label: 'RPE Médio (0–10)', data: filteredAthletes.map(a => Math.round(getAthleteAttendanceStats(a.id).avgRpe * 10)), backgroundColor: isDarkSt ? '#a1a1aa' : '#18181b', borderRadius: 6 }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              scales: {
+                y: { min: 0, max: 100, ticks: { callback: (v) => v + '%', font: { size: 11 } } },
+                x: { ticks: { font: { size: 11, weight: '600' } } }
+              },
+              plugins: {
+                legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, font: { size: 12, weight: '600' } } },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => ctx.datasetIndex === 0
+                      ? ` Presença: ${ctx.raw}%`
+                      : ` RPE Médio: ${(Number(ctx.raw) / 10).toFixed(1)} / 10`
+                  }
+                }
+              }
+            }
+          });
+        }
+        return;
+      }
+
+      // =====================================================
+      // SUB-ABA 2: ANÁLISE INDIVIDUAL DO ATLETA
+      // =====================================================
       container.innerHTML = `
         <div class="space-y-6">
+          ${topSwitcherHtml}
+
           <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row gap-3 sm:items-end justify-between">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
               <div>
@@ -3610,9 +4014,6 @@
                 </select>
               </div>
             </div>
-            <button id="btn-export-csv" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50 shrink-0">
-              <i data-lucide="download" class="w-3.5 h-3.5 text-red-600"></i> Exportar CSV
-            </button>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -3628,55 +4029,11 @@
             </div>
           </div>
 
-          <div class="premium-card rounded-2xl p-5">
-            <h3 class="text-sm font-extrabold text-slate-900">Raio-X de Fundamentos Técnicos & Táticos — ${athA ? escapeHtml(athA.name) : '—'}</h3>
-            <p class="text-xs text-slate-500 mb-3">${isGoalkeeper(athA) ? 'Notas específicas de Goleiro (Defesas/Reflexos, Jogo com os Pés, Saída do Gol, Duelo 1x1, Posicionamento) e requisitos táticos da última avaliação' : 'Notas específicas de Passe, Domínio, Condução, Finalização, Jogo Aéreo e requisitos táticos da última avaliação'}</p>
-            <div class="relative h-80"><canvas id="chart-stats-criteria"></canvas></div>
-          </div>
-
-          <div class="premium-card rounded-2xl p-5">
-            <h3 class="text-sm font-extrabold text-slate-900">Presença (%) e Carga Percebida (RPE Médio × 10)</h3>
-            <p class="text-xs text-slate-500 mb-3">Comparativo quantitativo de frequência e esforço por atleta</p>
-            <div class="relative h-72"><canvas id="chart-stats-att"></canvas></div>
-          </div>
-
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-              <div class="px-5 py-4 border-b border-slate-100">
-                <h3 class="text-sm font-extrabold text-slate-900">Ranking Quantitativo do Elenco</h3>
-              </div>
-              <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                      <th class="py-2.5 px-4">Atleta</th>
-                      <th class="py-2.5 px-2 text-center">Téc</th>
-                      <th class="py-2.5 px-2 text-center">Tát</th>
-                      <th class="py-2.5 px-2 text-center">Fís</th>
-                      <th class="py-2.5 px-2 text-center">Comp</th>
-                      <th class="py-2.5 px-3 text-center">Média</th>
-                      <th class="py-2.5 px-3 text-center">Evolução</th>
-                      <th class="py-2.5 px-3 text-center">Presença</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100">
-                    ${ranking.map(r => `
-                      <tr class="hover:bg-slate-50/60">
-                        <td class="py-2.5 px-4 font-semibold text-slate-900">#${r.athlete.number} ${escapeHtml(r.athlete.name)} <span class="text-slate-400 font-normal">(${escapeHtml(r.athlete.position)})</span></td>
-                        <td class="py-2.5 px-2 text-center">${r.latest ? Number(r.latest.tech).toFixed(1) : '—'}</td>
-                        <td class="py-2.5 px-2 text-center">${r.latest ? Number(r.latest.tact).toFixed(1) : '—'}</td>
-                        <td class="py-2.5 px-2 text-center">${r.latest ? Number(r.latest.phys).toFixed(1) : '—'}</td>
-                        <td class="py-2.5 px-2 text-center">${r.latest ? Number(r.latest.beh).toFixed(1) : '—'}</td>
-                        <td class="py-2.5 px-3 text-center font-extrabold text-red-700">${r.latest ? r.score.toFixed(1) : '—'}</td>
-                        <td class="py-2.5 px-3 text-center font-semibold ${r.delta > 0 ? 'text-red-600' : r.delta < 0 ? 'text-rose-600' : 'text-slate-400'}">
-                          ${r.delta !== null ? (r.delta > 0 ? '+' : '') + r.delta.toFixed(1) : '—'}
-                        </td>
-                        <td class="py-2.5 px-3 text-center">${r.att.total ? r.att.rate + '%' : '—'}</td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
+            <div class="lg:col-span-2 premium-card rounded-2xl p-5">
+              <h3 class="text-sm font-extrabold text-slate-900">Raio-X de Fundamentos Técnicos &amp; Táticos — ${athA ? escapeHtml(athA.name) : '—'}</h3>
+              <p class="text-xs text-slate-500 mb-3">${isGoalkeeper(athA) ? 'Notas específicas de Goleiro (Defesas/Reflexos, Jogo com os Pés, Saída do Gol, Duelo 1x1, Posicionamento) e requisitos táticos da última avaliação' : 'Notas específicas de Passe, Domínio, Condução, Finalização, Jogo Aéreo e requisitos táticos da última avaliação'}</p>
+              <div class="relative h-80"><canvas id="chart-stats-criteria"></canvas></div>
             </div>
 
             <div class="premium-card rounded-2xl p-5 space-y-3">
@@ -3709,6 +4066,8 @@
         </div>
       `;
 
+      document.getElementById('stats-tab-elenco').addEventListener('click', () => { uiState.statsSubTab = 'elenco'; renderStatistics(container); lucide.createIcons(); });
+      document.getElementById('stats-tab-individual').addEventListener('click', () => { uiState.statsSubTab = 'individual'; renderStatistics(container); lucide.createIcons(); });
       document.getElementById('stats-ath-a').addEventListener('change', e => { uiState.statsAthleteA = e.target.value; renderStatistics(container); lucide.createIcons(); });
       document.getElementById('stats-ath-b').addEventListener('change', e => { uiState.statsAthleteB = e.target.value; renderStatistics(container); lucide.createIcons(); });
       document.getElementById('btn-export-csv').addEventListener('click', exportRankingCSV);
@@ -3716,7 +4075,6 @@
       const latestA = athA ? getLatestEval(athA.id) : null;
       const latestB = athB ? getLatestEval(athB.id) : null;
       const teamAvg = getTeamPillarAverages();
-      const isDarkSt = document.body.classList.contains('dark-pro');
       const ctxRadar = document.getElementById('chart-stats-radar');
       if (ctxRadar) {
         const ovA = latestA ? Number(evalOverall(latestA).toFixed(2)) : 0;
@@ -3822,38 +4180,6 @@
           }
         });
       }
-
-      const ctxAtt = document.getElementById('chart-stats-att');
-      if (ctxAtt) {
-        charts.statsAtt = new Chart(ctxAtt, {
-          type: 'bar',
-          data: {
-            labels: state.athletes.map(a => `#${a.number} ${a.name.split(' ')[0]}`),
-            datasets: [
-              { label: 'Presença (%)', data: state.athletes.map(a => getAthleteAttendanceStats(a.id).rate), backgroundColor: '#dc2626', borderRadius: 6 },
-              { label: 'RPE Médio (0–10)', data: state.athletes.map(a => Math.round(getAthleteAttendanceStats(a.id).avgRpe * 10)), backgroundColor: isDarkSt ? '#a1a1aa' : '#18181b', borderRadius: 6 }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-              y: { min: 0, max: 100, ticks: { callback: (v) => v + '%', font: { size: 11 } } },
-              x: { ticks: { font: { size: 11, weight: '600' } } }
-            },
-            plugins: {
-              legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, font: { size: 12, weight: '600' } } },
-              tooltip: {
-                callbacks: {
-                  label: (ctx) => ctx.datasetIndex === 0
-                    ? ` Presença: ${ctx.raw}%`
-                    : ` RPE Médio: ${(Number(ctx.raw) / 10).toFixed(1)} / 10`
-                }
-              }
-            }
-          }
-        });
-      }
     }
 
     function exportRankingCSV() {
@@ -3885,6 +4211,14 @@
     // ==========================================
     const SCHEDULE_TYPES = ['Vídeo / Tática', 'Academia / Físico', 'Reunião', 'Recovery / DM', 'Logística', 'Treino Extra', 'Folga', 'Outro'];
     const WEEKDAYS_PT = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+
+    function getTodayLocalISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
 
     function addDaysISO(iso, days) {
       const [y, m, d] = iso.split('-').map(Number);
@@ -3971,10 +4305,12 @@
     }
 
     function renderAgenda(container) {
-      if (!uiState.agendaWeekStart) uiState.agendaWeekStart = getMondayISO(new Date().toISOString().slice(0, 10));
+      const todayISO = getTodayLocalISO();
+      if (!uiState.agendaWeekStart) uiState.agendaWeekStart = getMondayISO(todayISO);
+      if (!uiState.agendaSelectedDate) uiState.agendaSelectedDate = todayISO;
       const weekDates = Array.from({ length: 7 }, (_, i) => addDaysISO(uiState.agendaWeekStart, i));
       if (!weekDates.includes(uiState.agendaSelectedDate)) {
-        uiState.agendaSelectedDate = weekDates[0];
+        uiState.agendaSelectedDate = weekDates.includes(todayISO) ? todayISO : weekDates[0];
       }
       const weekStartBR = formatDateBR(weekDates[0]);
       const weekEndBR = formatDateBR(weekDates[6]);
@@ -4020,12 +4356,16 @@
             ${weekDates.map((iso, idx) => {
               const evs = getUnifiedDayEvents(iso, uiState.agendaCatFilter);
               const isSelected = iso === uiState.agendaSelectedDate;
+              const isToday = iso === todayISO;
               const dayNum = iso.slice(8, 10) + '/' + iso.slice(5, 7);
               return `
-                <div data-select-day="${iso}" class="cursor-pointer rounded-2xl p-3 border transition-all flex flex-col min-h-[210px] ${isSelected ? 'bg-white border-red-600 ring-2 ring-red-600/15 shadow-md' : 'bg-white/90 border-zinc-200 hover:border-zinc-300'}">
+                <div data-select-day="${iso}" class="cursor-pointer rounded-2xl p-3 border transition-all flex flex-col min-h-[210px] ${isSelected ? 'bg-white border-red-600 ring-2 ring-red-600/15 shadow-md' : isToday ? 'bg-red-50/30 border-red-300 hover:border-red-400' : 'bg-white/90 border-zinc-200 hover:border-zinc-300'}">
                   <div class="flex items-center justify-between pb-2 mb-2.5 border-b ${isSelected ? 'border-red-100' : 'border-zinc-100'}">
                     <div>
-                      <div class="text-[11px] font-extrabold uppercase tracking-wider ${isSelected ? 'text-red-600' : 'text-zinc-500'}">${WEEKDAYS_PT[idx].slice(0, 3)}</div>
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider ${isSelected || isToday ? 'text-red-600' : 'text-zinc-500'}">${WEEKDAYS_PT[idx].slice(0, 3)}</span>
+                        ${isToday ? '<span class="px-1.5 py-0.2 rounded bg-red-600 text-white text-[9px] font-extrabold uppercase tracking-wide">Hoje</span>' : ''}
+                      </div>
                       <div class="text-sm font-extrabold text-zinc-900 tabular-nums">${dayNum}</div>
                     </div>
                     <button data-quick-add-day="${iso}" class="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-500 hover:bg-red-50 hover:text-red-600 transition-colors" title="Adicionar atividade neste dia">
@@ -4118,7 +4458,7 @@
         renderAgenda(container); lucide.createIcons();
       });
       document.getElementById('ag-today-week').addEventListener('click', () => {
-        const today = new Date().toISOString().slice(0, 10);
+        const today = getTodayLocalISO();
         uiState.agendaWeekStart = getMondayISO(today);
         uiState.agendaSelectedDate = today;
         renderAgenda(container); lucide.createIcons();
@@ -4163,7 +4503,7 @@
 
     function openScheduleItemModal(itemId = null, prefillDate = null) {
       const sc = itemId ? (state.scheduleItems || []).find(x => x.id === itemId) : null;
-      const dateVal = sc?.date || prefillDate || uiState.agendaSelectedDate || new Date().toISOString().slice(0, 10);
+      const dateVal = sc?.date || prefillDate || uiState.agendaSelectedDate || getTodayLocalISO();
       const html = `
         <form id="schedule-form" class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
