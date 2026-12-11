@@ -752,6 +752,7 @@
       agendaCatFilter: 'Todas',
       tacticalMode: 'jogo',
       reportType: 'geral',
+      reportGeralCat: 'Todas',
       reportAthleteId: null,
       reportTrainingId: null,
       reportMatchId: null,
@@ -1293,6 +1294,127 @@
       const phys = avg(latestPerAthlete.map(e => e.phys));
       const beh = avg(latestPerAthlete.map(e => e.beh));
       return { tech, tact, phys, beh, overall: (tech + tact + phys + beh) / 4 };
+    }
+
+    function getSquadReportStats(athletesSubset) {
+      const list = Array.isArray(athletesSubset) ? athletesSubset : state.athletes;
+      const subsetIds = new Set(list.map(a => a.id));
+      const latestPerAthlete = list.map(a => getLatestEval(a.id)).filter(Boolean);
+      const teamAvg = latestPerAthlete.length ? (() => {
+        const tech = avg(latestPerAthlete.map(e => e.tech));
+        const tact = avg(latestPerAthlete.map(e => e.tact));
+        const phys = avg(latestPerAthlete.map(e => e.phys));
+        const beh = avg(latestPerAthlete.map(e => e.beh));
+        return { tech, tact, phys, beh, overall: (tech + tact + phys + beh) / 4 };
+      })() : { tech: 0, tact: 0, phys: 0, beh: 0, overall: 0 };
+
+      const avail = list.filter(a => a.status === 'Disponível').length;
+      const dmCount = list.filter(a => a.status === 'DM / Lesão' || a.status === 'DM' || a.status === 'Transição').length;
+      const ages = list.map(a => {
+        if (!a.birthDate) return null;
+        const bd = new Date(a.birthDate + 'T00:00:00');
+        if (isNaN(bd.getTime())) return null;
+        const now = new Date();
+        let age = now.getFullYear() - bd.getFullYear();
+        const mDiff = now.getMonth() - bd.getMonth();
+        if (mDiff < 0 || (mDiff === 0 && now.getDate() < bd.getDate())) age--;
+        return age >= 5 && age <= 60 ? age : null;
+      }).filter(x => x !== null);
+      const avgAge = ages.length ? (ages.reduce((s, x) => s + x, 0) / ages.length).toFixed(1) : '—';
+
+      const finMatches = (state.matches || []).filter(m => m.status === 'Finalizado');
+      const wins = finMatches.filter(m => Number(m.goalsFor) > Number(m.goalsAgainst)).length;
+      const draws = finMatches.filter(m => Number(m.goalsFor) === Number(m.goalsAgainst)).length;
+      const losses = finMatches.filter(m => Number(m.goalsFor) < Number(m.goalsAgainst)).length;
+      const gf = finMatches.reduce((s, m) => s + Number(m.goalsFor || 0), 0);
+      const ga = finMatches.reduce((s, m) => s + Number(m.goalsAgainst || 0), 0);
+      const sg = gf - ga;
+      const aproveitamento = finMatches.length ? Math.round(((wins * 3 + draws) / (finMatches.length * 3)) * 100) : 0;
+      const cleanSheets = finMatches.filter(m => Number(m.goalsAgainst || 0) === 0).length;
+      const gfPerMatch = finMatches.length ? (gf / finMatches.length).toFixed(1) : '0.0';
+      const gaPerMatch = finMatches.length ? (ga / finMatches.length).toFixed(1) : '0.0';
+
+      const allTrainings = state.trainings || [];
+      const completedTrainings = allTrainings.filter(t => t.status === 'Concluído' || (state.attendance && state.attendance[t.id] && Object.keys(state.attendance[t.id]).length > 0)).length;
+      const totalTrainingMins = allTrainings.reduce((s, t) => s + (t.blocks || []).reduce((bs, b) => bs + Number(b.duration || 0), 0), 0);
+
+      const byPosition = {};
+      const byCategory = {};
+      let highRiskCount = 0;
+      let attentionRiskCount = 0;
+      const rpeValues = [];
+      const attRates = [];
+
+      const athleteRows = list.map(a => {
+        byPosition[a.position || 'Sem posição'] = (byPosition[a.position || 'Sem posição'] || 0) + 1;
+        byCategory[a.category || 'Sem cat.'] = (byCategory[a.category || 'Sem cat.'] || 0) + 1;
+        const latestEval = getLatestEval(a.id);
+        const overall = latestEval ? evalOverall(latestEval) : 0;
+        const att = getAthleteAttendanceStats(a.id);
+        if (att.total > 0) attRates.push(att.rate);
+        if (att.avgRpe > 0) rpeValues.push(att.avgRpe);
+        const wl = getAthleteWorkloadSummary(a.id);
+        if (wl.risk === 'Alto Risco') highRiskCount++;
+        else if (wl.risk === 'Atenção') attentionRiskCount++;
+
+        let games = 0, starts = 0, minutes = 0, goals = 0, assists = 0, shots = 0, shotsOnTarget = 0, keyPasses = 0, tackles = 0, interceptions = 0, saves = 0, yc = 0, rc = 0, ratingSum = 0;
+        finMatches.forEach(m => {
+          const pr = m.playerRatings?.[a.id];
+          if (pr && (pr.role === 'Titular' || pr.role === 'Entrou')) {
+            games++;
+            if (pr.role === 'Titular') starts++;
+            minutes += Number(pr.minutes || 0);
+            goals += Number(pr.goals || 0);
+            assists += Number(pr.assists || 0);
+            shots += Number(pr.shots || 0);
+            shotsOnTarget += Number(pr.shotsOnTarget || 0);
+            keyPasses += Number(pr.keyPasses || 0);
+            tackles += Number(pr.tackles || 0);
+            interceptions += Number(pr.interceptions || 0);
+            saves += Number(pr.saves || 0);
+            yc += Number(pr.yc || 0);
+            rc += Number(pr.rc || 0);
+            ratingSum += Number(pr.rating || 0);
+          }
+        });
+        const avgRating = games ? (ratingSum / games) : 0;
+        const ptList = (state.physicalTests || []).filter(t => t.athleteId === a.id).sort((x, y) => x.date.localeCompare(y.date));
+        const lastPt = ptList[ptList.length - 1] || null;
+        const activeInj = (state.injuries || []).filter(i => i.athleteId === a.id && i.status !== 'Liberado');
+        const pdis = (state.pdiGoals || []).filter(g => g.athleteId === a.id);
+
+        return {
+          ath: a, latestEval, overall,
+          tech: latestEval ? Number(latestEval.tech) : 0,
+          tact: latestEval ? Number(latestPerAthlete.length ? latestEval.tact : 0) : 0,
+          phys: latestEval ? Number(latestEval.phys) : 0,
+          beh: latestEval ? Number(latestEval.beh) : 0,
+          att, wl, games, starts, minutes, goals, assists, shots, shotsOnTarget,
+          keyPasses, tackles, interceptions, saves, yc, rc, avgRating,
+          lastPt, activeInj, pdis
+        };
+      });
+
+      const avgAttRate = attRates.length ? Math.round(attRates.reduce((s, x) => s + x, 0) / attRates.length) : 0;
+      const avgRpe = rpeValues.length ? (rpeValues.reduce((s, x) => s + x, 0) / rpeValues.length).toFixed(1) : '—';
+      const activeInjuries = (state.injuries || []).filter(i => subsetIds.has(i.athleteId) && i.status !== 'Liberado');
+      const totalPdis = (state.pdiGoals || []).filter(g => subsetIds.has(g.athleteId));
+      const totalPhysicalTests = (state.physicalTests || []).filter(t => subsetIds.has(t.athleteId)).length;
+
+      const topEval = [...athleteRows].filter(r => r.overall > 0).sort((a, b) => b.overall - a.overall).slice(0, 3);
+      const topGA = [...athleteRows].filter(r => (r.goals + r.assists) > 0).sort((a, b) => (b.goals + b.assists) - (a.goals + a.assists) || b.goals - a.goals).slice(0, 3);
+      const topMinutes = [...athleteRows].filter(r => r.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 3);
+      const topAttendance = [...athleteRows].filter(r => r.att.total > 0).sort((a, b) => b.att.rate - a.att.rate).slice(0, 3);
+
+      return {
+        total: list.length, avail, dmCount, avgAge, teamAvg,
+        finMatches, wins, draws, losses, gf, ga, sg, aproveitamento, cleanSheets, gfPerMatch, gaPerMatch,
+        totalTrainings: allTrainings.length, completedTrainings, totalTrainingMins,
+        avgAttRate, avgRpe, highRiskCount, attentionRiskCount,
+        activeInjuries, totalPdis, totalPhysicalTests,
+        byPosition, byCategory, athleteRows,
+        topEval, topGA, topMinutes, topAttendance
+      };
     }
 
     function showToast(msg, type = 'success') {
@@ -8960,35 +9082,23 @@
         </div>
       `;
 
+      const geralAthletes = uiState.reportGeralCat && uiState.reportGeralCat !== 'Todas'
+        ? state.athletes.filter(a => a.category === uiState.reportGeralCat)
+        : state.athletes;
+
       if (uiState.reportType === 'geral') {
-        const teamAvg = getTeamPillarAverages();
-        const avail = state.athletes.filter(a => a.status === 'Disponível').length;
-        const dmCount = state.athletes.filter(a => a.status === 'DM' || a.status === 'Transição').length;
-        const finMatches = (state.matches || []).filter(m => m.status === 'Finalizado');
-        const wins = finMatches.filter(m => m.goalsFor > m.goalsAgainst).length;
-        const draws = finMatches.filter(m => m.goalsFor === m.goalsAgainst).length;
-        const losses = finMatches.filter(m => m.goalsFor < m.goalsAgainst).length;
-        const gf = finMatches.reduce((s, m) => s + Number(m.goalsFor || 0), 0);
-        const ga = finMatches.reduce((s, m) => s + Number(m.goalsAgainst || 0), 0);
-        const attRates = state.athletes.map(a => getAthleteAttendanceStats(a.id)).filter(x => x.total > 0);
-        const avgAttRate = attRates.length ? Math.round(attRates.reduce((s, x) => s + x.rate, 0) / attRates.length) : 0;
-        const getAthMatchTotals = (athId) => {
-          let g = 0, a = 0;
-          finMatches.forEach(m => {
-            const pr = m.playerRatings?.[athId];
-            if (pr) { g += Number(pr.goals || 0); a += Number(pr.assists || 0); }
-          });
-          return { g, a };
-        };
+        const sq = getSquadReportStats(geralAthletes);
+        const teamAvg = sq.teamAvg;
+        const catLabel = uiState.reportGeralCat && uiState.reportGeralCat !== 'Todas' ? `Categoria ${uiState.reportGeralCat}` : 'Todas as Categorias';
         previewHtml = `
           <div class="space-y-6">
             ${renderPreviewBanner(
-              'Dossiê Geral do Elenco',
+              `Dossiê Geral do Elenco · ${catLabel}`,
               state.teamName,
               `Relatório Executivo Quantitativo & Qualitativo · ${todayBR}`,
               [
-                ['Atletas', `${state.athletes.length} (${avail} disp.)`],
-                ['Campanha', finMatches.length ? `${wins}V-${draws}E-${losses}D (${gf}:${ga})` : 'Sem jogos'],
+                ['Atletas', `${sq.total} (${sq.avail} disp.)`],
+                ['Campanha', sq.finMatches.length ? `${sq.wins}V-${sq.draws}E-${sq.losses}D (${sq.aproveitamento}%)` : 'Sem jogos'],
                 ['Índice Geral', `${teamAvg.overall ? teamAvg.overall.toFixed(2) : '—'} / 10`]
               ]
             )}
@@ -8996,19 +9106,42 @@
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-center">
                 <div class="text-[10px] font-bold uppercase text-zinc-500">Campanha (V-E-D)</div>
-                <div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${wins}V · ${draws}E · ${losses}D</div>
+                <div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${sq.wins}V · ${sq.draws}E · ${sq.losses}D</div>
+                <div class="text-[10px] font-semibold text-red-600 mt-0.5">${sq.aproveitamento}% aproveit. · ${sq.finMatches.length} jogo(s)</div>
               </div>
               <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-center">
-                <div class="text-[10px] font-bold uppercase text-zinc-500">Gols (GP / GC)</div>
-                <div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${gf} / ${ga} (SG ${gf - ga >= 0 ? '+' : ''}${gf - ga})</div>
+                <div class="text-[10px] font-bold uppercase text-zinc-500">Gols &amp; Clean Sheets</div>
+                <div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${sq.gf} / ${sq.ga} (SG ${sq.sg >= 0 ? '+' : ''}${sq.sg})</div>
+                <div class="text-[10px] text-zinc-500 mt-0.5">${sq.gfPerMatch} GP/j · ${sq.gaPerMatch} GC/j · ${sq.cleanSheets} CS</div>
               </div>
               <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-center">
-                <div class="text-[10px] font-bold uppercase text-zinc-500">Presença Média</div>
-                <div class="text-sm font-extrabold text-red-600 mt-0.5 tabular-nums">${avgAttRate ? avgAttRate + '%' : '—'}</div>
+                <div class="text-[10px] font-bold uppercase text-zinc-500">Presença &amp; RPE Médio</div>
+                <div class="text-sm font-extrabold text-red-600 mt-0.5 tabular-nums">${sq.avgAttRate ? sq.avgAttRate + '%' : '—'} <span class="text-zinc-400 font-normal">·</span> <span class="text-zinc-900">${sq.avgRpe}</span></div>
+                <div class="text-[10px] text-zinc-500 mt-0.5">Assiduidade · Esforço (0-10)</div>
               </div>
               <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-center">
-                <div class="text-[10px] font-bold uppercase text-zinc-500">DM / Transição</div>
-                <div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${dmCount} atleta(s)</div>
+                <div class="text-[10px] font-bold uppercase text-zinc-500">DM &amp; Risco de Carga</div>
+                <div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${sq.dmCount} DM · ${sq.highRiskCount} Risco</div>
+                <div class="text-[10px] text-zinc-500 mt-0.5">${sq.attentionRiskCount} em atenção de carga</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="p-2.5 rounded-xl bg-white border border-zinc-200 text-center">
+                <div class="text-[10px] font-bold uppercase text-zinc-500">Treinos &amp; Volume</div>
+                <div class="text-xs font-extrabold text-zinc-900 mt-0.5 tabular-nums">${sq.completedTrainings}/${sq.totalTrainings} sessões (${sq.totalTrainingMins} min)</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-white border border-zinc-200 text-center">
+                <div class="text-[10px] font-bold uppercase text-zinc-500">Metas PDI Ativas</div>
+                <div class="text-xs font-extrabold text-zinc-900 mt-0.5 tabular-nums">${sq.totalPdis.length} plano(s) no grupo</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-white border border-zinc-200 text-center">
+                <div class="text-[10px] font-bold uppercase text-zinc-500">Testes Físicos</div>
+                <div class="text-xs font-extrabold text-zinc-900 mt-0.5 tabular-nums">${sq.totalPhysicalTests} avaliação(ões)</div>
+              </div>
+              <div class="p-2.5 rounded-xl bg-white border border-zinc-200 text-center">
+                <div class="text-[10px] font-bold uppercase text-zinc-500">Idade Média</div>
+                <div class="text-xs font-extrabold text-zinc-900 mt-0.5 tabular-nums">${sq.avgAge !== '—' ? sq.avgAge + ' anos' : '—'}</div>
               </div>
             </div>
 
@@ -9031,46 +9164,91 @@
               `).join('')}
             </div>
 
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-900 mb-2">Distribuição por Posição</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${Object.entries(sq.byPosition).map(([pos, cnt]) => `<span class="px-2.5 py-1 rounded-lg bg-white border border-zinc-200 font-semibold text-zinc-700">${escapeHtml(pos)}: <strong class="text-zinc-950">${cnt}</strong></span>`).join('') || '<span class="text-zinc-400">—</span>'}
+                </div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-900 mb-2">Distribuição por Categoria</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${Object.entries(sq.byCategory).map(([cat, cnt]) => `<span class="px-2.5 py-1 rounded-lg bg-white border border-zinc-200 font-semibold text-zinc-700">${escapeHtml(cat)}: <strong class="text-zinc-950">${cnt}</strong></span>`).join('') || '<span class="text-zinc-400">—</span>'}
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              ${[
+                ['Top Avaliação Geral', sq.topEval.map((r, i) => `${i + 1}. #${r.ath.number} ${r.ath.name.split(' ')[0]} — ${r.overall.toFixed(2)}`)],
+                ['Líderes Gols + Assist.', sq.topGA.map((r, i) => `${i + 1}. #${r.ath.number} ${r.ath.name.split(' ')[0]} — ${r.goals + r.assists} (${r.goals}G/${r.assists}A)`)],
+                ['Mais Minutos em Campo', sq.topMinutes.map((r, i) => `${i + 1}. #${r.ath.number} ${r.ath.name.split(' ')[0]} — ${r.minutes}'`)],
+                ['Maior Assiduidade', sq.topAttendance.map((r, i) => `${i + 1}. #${r.ath.number} ${r.ath.name.split(' ')[0]} — ${r.att.rate}%`)]
+              ].map(([title, items]) => `
+                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+                  <div class="text-[10px] font-extrabold uppercase tracking-wider text-red-700 mb-1.5">${title}</div>
+                  ${items.length ? `<div class="space-y-1 text-[11px] font-semibold text-zinc-800">${items.map(it => `<div class="truncate">${escapeHtml(it)}</div>`).join('')}</div>` : '<div class="text-[11px] text-zinc-400">Sem dados suficientes</div>'}
+                </div>
+              `).join('')}
+            </div>
+
             <div class="p-4 rounded-2xl bg-zinc-50 border border-zinc-200">
               <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-800 mb-2">Comparativo Visual do Elenco (Média Geral)</div>
               <div class="relative h-56"><canvas id="report-chart-canvas"></canvas></div>
             </div>
 
             <div>
-              <div class="flex items-center gap-2 mb-3">
-                <span class="w-1 h-4 rounded-full bg-red-600"></span>
-                <h2 class="text-xs font-extrabold uppercase tracking-wider text-zinc-900">Quadro Consolidado do Elenco</h2>
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                  <span class="w-1 h-4 rounded-full bg-red-600"></span>
+                  <h2 class="text-xs font-extrabold uppercase tracking-wider text-zinc-900">Quadro Consolidado Completo do Elenco</h2>
+                </div>
+                <span class="text-[11px] font-semibold text-zinc-500">${sq.athleteRows.length} atleta(s)</span>
               </div>
               <div class="overflow-x-auto rounded-xl border border-zinc-200">
-                <table class="w-full text-left border-collapse text-xs">
+                <table class="w-full text-left border-collapse text-[11px]">
                   <thead>
                     <tr class="bg-zinc-950 text-white text-[10px] uppercase tracking-wider">
-                      <th class="py-2.5 px-3">#</th>
-                      <th class="py-2.5 px-3">Atleta</th>
-                      <th class="py-2.5 px-3">Posição</th>
-                      <th class="py-2.5 px-3">Status</th>
-                      <th class="py-2.5 px-2.5 text-center">Média</th>
-                      <th class="py-2.5 px-2.5 text-center">Presença</th>
-                      <th class="py-2.5 px-2.5 text-center">G / A</th>
-                      <th class="py-2.5 px-2.5 text-center">Carga UA</th>
+                      <th class="py-2.5 px-2.5">#</th>
+                      <th class="py-2.5 px-2.5">Atleta / Idade</th>
+                      <th class="py-2.5 px-2.5">Pos. / Cat.</th>
+                      <th class="py-2.5 px-2.5">Status</th>
+                      <th class="py-2.5 px-2 text-center">Téc/Tát/Fís/Cmp</th>
+                      <th class="py-2.5 px-2 text-center">Média</th>
+                      <th class="py-2.5 px-2 text-center">Pres.</th>
+                      <th class="py-2.5 px-2 text-center">J / Min</th>
+                      <th class="py-2.5 px-2 text-center">G/A/Cart</th>
+                      <th class="py-2.5 px-2 text-center">Nota J.</th>
+                      <th class="py-2.5 px-2 text-center">Carga UA</th>
+                      <th class="py-2.5 px-2 text-center">30m / CMJ</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-zinc-100">
-                    ${state.athletes.map((a, idx) => {
-                      const l = getLatestEval(a.id);
-                      const att = getAthleteAttendanceStats(a.id);
-                      const gaTot = getAthMatchTotals(a.id);
-                      const wl = getAthleteWorkloadSummary(a.id);
+                    ${sq.athleteRows.map((r, idx) => {
+                      const a = r.ath;
+                      const pillarsTxt = r.latestEval ? `${r.tech.toFixed(1)}/${r.tact.toFixed(1)}/${r.phys.toFixed(1)}/${r.beh.toFixed(1)}` : '—';
+                      const physTxt = r.lastPt ? `${r.lastPt.sprint30 || '—'}s / ${r.lastPt.cmj || '—'}cm` : '—';
                       return `
                         <tr class="${idx % 2 === 1 ? 'bg-zinc-50/70' : 'bg-white'}">
-                          <td class="py-2.5 px-3 font-extrabold text-zinc-500">${a.number}</td>
-                          <td class="py-2.5 px-3 font-bold text-zinc-900">${escapeHtml(a.name)}</td>
-                          <td class="py-2.5 px-3 text-zinc-600">${escapeHtml(a.position)}</td>
-                          <td class="py-2.5 px-3">${statusBadge(a.status)}</td>
-                          <td class="py-2.5 px-2.5 text-center font-extrabold text-red-600 tabular-nums">${l ? evalOverall(l).toFixed(1) : '—'}</td>
-                          <td class="py-2.5 px-2.5 text-center font-semibold text-zinc-700 tabular-nums">${att.total ? att.rate + '%' : '—'}</td>
-                          <td class="py-2.5 px-2.5 text-center font-bold text-zinc-800 tabular-nums">${gaTot.g} / ${gaTot.a}</td>
-                          <td class="py-2.5 px-2.5 text-center font-semibold tabular-nums ${wl.risk === 'Alto Risco' ? 'text-rose-600' : wl.risk === 'Atenção' ? 'text-amber-600' : 'text-zinc-700'}">${wl.totalAU}</td>
+                          <td class="py-2 px-2.5 font-extrabold text-zinc-500">${a.number}</td>
+                          <td class="py-2 px-2.5">
+                            <div class="font-bold text-zinc-900">${escapeHtml(a.name)}</div>
+                            <div class="text-[10px] text-zinc-500">${calcAge(a.birthDate)} · Pé ${a.dominantFoot || '—'}</div>
+                          </td>
+                          <td class="py-2 px-2.5 text-zinc-600">
+                            <div>${escapeHtml(a.position)}</div>
+                            <div class="text-[10px] text-zinc-400">${escapeHtml(a.category || '')}</div>
+                          </td>
+                          <td class="py-2 px-2.5">${statusBadge(a.status)}</td>
+                          <td class="py-2 px-2 text-center font-medium text-zinc-700 tabular-nums">${pillarsTxt}</td>
+                          <td class="py-2 px-2 text-center font-extrabold text-red-600 tabular-nums">${r.latestEval ? r.overall.toFixed(1) : '—'}</td>
+                          <td class="py-2 px-2 text-center font-semibold text-zinc-700 tabular-nums">${r.att.total ? r.att.rate + '%' : '—'}</td>
+                          <td class="py-2 px-2 text-center text-zinc-700 tabular-nums">${r.games} / ${r.minutes}'</td>
+                          <td class="py-2 px-2 text-center font-bold text-zinc-800 tabular-nums">${r.goals}/${r.assists} <span class="font-normal text-zinc-400">(${r.yc}A/${r.rc}V)</span></td>
+                          <td class="py-2 px-2 text-center font-bold text-zinc-900 tabular-nums">${r.games ? r.avgRating.toFixed(1) : '—'}</td>
+                          <td class="py-2 px-2 text-center font-semibold tabular-nums ${r.wl.risk === 'Alto Risco' ? 'text-rose-600' : r.wl.risk === 'Atenção' ? 'text-amber-600' : 'text-zinc-700'}">${r.wl.totalAU}</td>
+                          <td class="py-2 px-2 text-center text-zinc-600 tabular-nums">${physTxt}</td>
                         </tr>
                       `;
                     }).join('')}
@@ -9079,18 +9257,50 @@
               </div>
             </div>
 
+            ${(sq.activeInjuries.length || sq.totalPdis.length) ? `
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div class="p-3.5 rounded-xl bg-rose-50/50 border border-rose-200">
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-rose-800 mb-1.5">Departamento Médico &amp; Transição (${sq.activeInjuries.length})</div>
+                  ${sq.activeInjuries.length ? sq.activeInjuries.map(i => {
+                    const athInj = state.athletes.find(x => x.id === i.athleteId);
+                    return `<div class="py-1 border-b border-rose-200/60 last:border-0"><strong>${athInj ? '#' + athInj.number + ' ' + escapeHtml(athInj.name) : 'Atleta'}</strong> — ${escapeHtml(i.region)} (${escapeHtml(i.type)} · ${escapeHtml(i.status)})</div>`;
+                  }).join('') : '<p class="text-zinc-600">Nenhum atleta ativo em DM ou transição.</p>'}
+                </div>
+                <div class="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-900 mb-1.5">Metas PDI Registradas (${sq.totalPdis.length})</div>
+                  ${sq.totalPdis.length ? sq.totalPdis.slice(0, 6).map(g => {
+                    const athPdi = state.athletes.find(x => x.id === g.athleteId);
+                    return `<div class="py-1 border-b border-zinc-200/70 last:border-0"><strong>${athPdi ? '#' + athPdi.number + ' ' + escapeHtml(athPdi.name) : 'Atleta'}:</strong> ${escapeHtml(g.criterionLabel)} (Alvo ${g.targetScore} até ${formatDateBR(g.deadline)})</div>`;
+                  }).join('') : '<p class="text-zinc-500">Nenhuma meta PDI cadastrada.</p>'}
+                </div>
+              </div>
+            ` : ''}
+
             <div>
               <div class="flex items-center gap-2 mb-3">
                 <span class="w-1 h-4 rounded-full bg-red-600"></span>
-                <h2 class="text-xs font-extrabold uppercase tracking-wider text-zinc-900">Parecer Qualitativo por Atleta</h2>
+                <h2 class="text-xs font-extrabold uppercase tracking-wider text-zinc-900">Parecer Qualitativo &amp; Última Avaliação por Atleta</h2>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
-                ${state.athletes.map(a => `
-                  <div class="p-3 rounded-xl bg-zinc-50/80 border border-zinc-200">
-                    <div class="font-bold text-zinc-900">#${a.number} ${escapeHtml(a.name)} <span class="font-normal text-zinc-500">· ${escapeHtml(a.position)}</span></div>
-                    <p class="text-zinc-600 mt-1">${escapeHtml(a.notes || 'Sem observações registradas.')}</p>
-                  </div>
-                `).join('')}
+                ${sq.athleteRows.map(r => {
+                  const a = r.ath;
+                  const ev = r.latestEval;
+                  return `
+                    <div class="p-3 rounded-xl bg-zinc-50/80 border border-zinc-200">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="font-bold text-zinc-900">#${a.number} ${escapeHtml(a.name)} <span class="font-normal text-zinc-500">· ${escapeHtml(a.position)}</span></div>
+                        ${ev ? `<span class="px-2 py-0.5 rounded-md bg-red-50 text-red-700 font-extrabold text-[10px]">Nota ${r.overall.toFixed(1)}</span>` : ''}
+                      </div>
+                      <p class="text-zinc-600 mt-1">${escapeHtml(a.notes || 'Sem observações registradas.')}</p>
+                      ${ev && (ev.strengths || ev.improve) ? `
+                        <div class="mt-1.5 pt-1.5 border-t border-zinc-200/70 text-[11px] text-zinc-600 space-y-0.5">
+                          ${ev.strengths ? `<div><strong class="text-zinc-800">Fortes:</strong> ${escapeHtml(ev.strengths)}</div>` : ''}
+                          ${ev.improve ? `<div><strong class="text-zinc-800">Desenvolver:</strong> ${escapeHtml(ev.improve)}</div>` : ''}
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
               </div>
             </div>
             ${previewFooter}
@@ -9100,19 +9310,31 @@
         const ath = state.athletes.find(a => a.id === uiState.reportAthleteId);
         if (ath) {
           const evs = getAthleteEvals(ath.id);
+          const firstEv = evs.length >= 2 ? evs[0] : null;
           const latest = evs[evs.length - 1];
           const att = getAthleteAttendanceStats(ath.id);
           const indSchema = getEvalSchemaForAthlete(ath);
-      const det = latest ? getEvalDetails(latest, ath) : null;
+          const det = latest ? getEvalDetails(latest, ath) : null;
           const wl = getAthleteWorkloadSummary(ath.id);
-          let mGames = 0, mGoals = 0, mAssists = 0, mMin = 0, mRatingSum = 0;
+          const isGkAth = isGoalkeeper(ath);
+          let mGames = 0, mStarts = 0, mGoals = 0, mAssists = 0, mMin = 0, mRatingSum = 0;
+          let mShots = 0, mShotsOnTarget = 0, mKeyPasses = 0, mTackles = 0, mInterceptions = 0, mSaves = 0, mYc = 0, mRc = 0;
           (state.matches || []).forEach(m => {
             const pr = m.playerRatings?.[ath.id];
             if (m.status === 'Finalizado' && pr && (pr.role === 'Titular' || pr.role === 'Entrou')) {
               mGames++;
+              if (pr.role === 'Titular') mStarts++;
               mGoals += Number(pr.goals || 0);
               mAssists += Number(pr.assists || 0);
               mMin += Number(pr.minutes || 0);
+              mShots += Number(pr.shots || 0);
+              mShotsOnTarget += Number(pr.shotsOnTarget || 0);
+              mKeyPasses += Number(pr.keyPasses || 0);
+              mTackles += Number(pr.tackles || 0);
+              mInterceptions += Number(pr.interceptions || 0);
+              mSaves += Number(pr.saves || 0);
+              mYc += Number(pr.yc || 0);
+              mRc += Number(pr.rc || 0);
               mRatingSum += Number(pr.rating || 0);
             }
           });
@@ -9129,18 +9351,40 @@
                 [
                   ['Status', ath.status],
                   ['Idade', calcAge(ath.birthDate)],
-                  ['Presença / Carga', `${att.total ? att.rate + '%' : '—'} · ${wl.totalAU} UA (${wl.risk})`]
+                  ['Presença / Carga', `${att.total ? att.rate + '%' : '—'} (${att.present}/${att.total}) · ${wl.totalAU} UA (${wl.risk})`]
                 ],
                 photoHtml
               )}
 
-              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
-                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Jogos</div><div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${mGames}</div></div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Jogos (Titular)</div><div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${mGames} (${mStarts} tit.)</div></div>
                 <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Gols / Assist.</div><div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${mGoals} / ${mAssists}</div></div>
                 <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Minutos</div><div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${mMin}'</div></div>
-                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Nota Jogos</div><div class="text-sm font-extrabold text-red-600 mt-0.5 tabular-nums">${mAvgRating}</div></div>
-                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Carga Acum.</div><div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${wl.totalAU} UA</div></div>
+                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Nota Média Jogos</div><div class="text-sm font-extrabold text-red-600 mt-0.5 tabular-nums">${mAvgRating}</div></div>
+                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">${isGkAth ? 'Defesas (GK)' : 'Finaliz. (Alvo)'}</div><div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${isGkAth ? mSaves : `${mShots} (${mShotsOnTarget})`}</div></div>
+                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Passes-Chave</div><div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${mKeyPasses}</div></div>
+                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Desarmes / Interc.</div><div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${mTackles} / ${mInterceptions}</div></div>
+                <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200"><div class="text-[10px] font-bold uppercase text-zinc-500">Cartões · RPE Médio</div><div class="text-sm font-extrabold text-zinc-900 mt-0.5 tabular-nums">${mYc}A/${mRc}V · ${att.avgRpe ? att.avgRpe.toFixed(1) : '—'}</div></div>
               </div>
+
+              ${firstEv && latest ? (() => {
+                const diffOv = evalOverall(latest) - evalOverall(firstEv);
+                const fmtDelta = (d) => `${d >= 0 ? '+' : ''}${d.toFixed(2)}`;
+                return `
+                  <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span class="text-[10px] font-extrabold uppercase tracking-wider text-zinc-500">Evolução nas Avaliações (${evs.length} registros · ${formatDateBR(firstEv.date)} → ${formatDateBR(latest.date)})</span>
+                      <div class="font-bold text-zinc-900 mt-0.5">Média Geral: ${evalOverall(firstEv).toFixed(2)} → ${evalOverall(latest).toFixed(2)} <span class="${diffOv >= 0 ? 'text-emerald-600' : 'text-rose-600'}">(${fmtDelta(diffOv)})</span></div>
+                    </div>
+                    <div class="flex flex-wrap gap-2 text-[11px] font-semibold text-zinc-700">
+                      ${indSchema.map(p => {
+                        const dp = Number(latest[p.key]) - Number(firstEv[p.key]);
+                        return `<span class="px-2 py-1 rounded-lg bg-white border border-zinc-200">${p.label}: <strong class="${dp >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${dp >= 0 ? '+' : ''}${dp.toFixed(1)}</strong></span>`;
+                      }).join('')}
+                    </div>
+                  </div>
+                `;
+              })() : ''}
 
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 ${indSchema.map(p => {
@@ -9681,7 +9925,18 @@
                     </div>
                   </div>
                 `;
-              })() : `<div class="text-xs text-zinc-600"><strong class="text-zinc-900">Dossiê Completo do Elenco:</strong> pronto para exportar com escudo, médias e parecer técnico.</div>`}
+              })() : `
+                <div class="flex flex-col sm:flex-row sm:items-end gap-2">
+                  <div class="flex-1">
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Filtrar Categoria do Dossiê Geral</label>
+                    <select id="rep-geral-cat" class="w-full px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold">
+                      <option value="Todas" ${uiState.reportGeralCat === 'Todas' ? 'selected' : ''}>Todas as Categorias (${state.athletes.length} atletas)</option>
+                      ${[...new Set(state.athletes.map(a => a.category).filter(Boolean))].map(cat => `<option value="${escapeHtml(cat)}" ${uiState.reportGeralCat === cat ? 'selected' : ''}>${escapeHtml(cat)} (${state.athletes.filter(a => a.category === cat).length} atletas)</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="text-[11px] text-zinc-500 sm:pb-2">Exporta campanha, rankings, tabela completa, DM e pareceres.</div>
+                </div>
+              `}
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
               <button id="btn-preview-pdf" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100">
@@ -9731,11 +9986,11 @@
           charts.reportChart = new Chart(repChartEl, {
             type: 'bar',
             data: {
-              labels: state.athletes.map(a => `#${a.number} ${a.name.split(' ')[0]}`),
+              labels: geralAthletes.map(a => `#${a.number} ${a.name.split(' ')[0]}`),
               datasets: [{
                 label: 'Média Geral (0–10)',
-                data: state.athletes.map(a => { const l = getLatestEval(a.id); return l ? Number(evalOverall(l).toFixed(2)) : 0; }),
-                backgroundColor: state.athletes.map((_, i) => i % 2 === 0 ? '#dc2626' : '#18181b'),
+                data: geralAthletes.map(a => { const l = getLatestEval(a.id); return l ? Number(evalOverall(l).toFixed(2)) : 0; }),
+                backgroundColor: geralAthletes.map((_, i) => i % 2 === 0 ? '#dc2626' : '#18181b'),
                 borderRadius: 6
               }]
             },
@@ -9790,6 +10045,8 @@
       }
       const repAth = document.getElementById('rep-ath');
       if (repAth) repAth.addEventListener('change', e => { uiState.reportAthleteId = e.target.value; renderReports(container); lucide.createIcons(); });
+      const repGeralCat = document.getElementById('rep-geral-cat');
+      if (repGeralCat) repGeralCat.addEventListener('change', e => { uiState.reportGeralCat = e.target.value; renderReports(container); lucide.createIcons(); });
       const batchAthBtn = document.getElementById('btn-batch-ath-pdf');
       if (batchAthBtn) batchAthBtn.addEventListener('click', async () => {
         if (!state.athletes.length) return;
@@ -10018,28 +10275,29 @@
         let fileName = 'elencopro_relatorio.pdf';
 
         if (uiState.reportType === 'geral') {
-          const teamAvg = getTeamPillarAverages();
-          const avail = state.athletes.filter(a => a.status === 'Disponível').length;
-          const dmCount = state.athletes.filter(a => a.status === 'DM' || a.status === 'Transição').length;
-          const finMatches = (state.matches || []).filter(m => m.status === 'Finalizado');
-          const wins = finMatches.filter(m => m.goalsFor > m.goalsAgainst).length;
-          const draws = finMatches.filter(m => m.goalsFor === m.goalsAgainst).length;
-          const losses = finMatches.filter(m => m.goalsFor < m.goalsAgainst).length;
-          const gf = finMatches.reduce((s, m) => s + Number(m.goalsFor || 0), 0);
-          const ga = finMatches.reduce((s, m) => s + Number(m.goalsAgainst || 0), 0);
-          const attRates = state.athletes.map(a => getAthleteAttendanceStats(a.id)).filter(x => x.total > 0);
-          const avgAttRate = attRates.length ? Math.round(attRates.reduce((s, x) => s + x.rate, 0) / attRates.length) : 0;
+          const geralAthletesPdf = uiState.reportGeralCat && uiState.reportGeralCat !== 'Todas'
+            ? state.athletes.filter(a => a.category === uiState.reportGeralCat)
+            : state.athletes;
+          const sq = getSquadReportStats(geralAthletesPdf);
+          const teamAvg = sq.teamAvg;
+          const catLbl = uiState.reportGeralCat && uiState.reportGeralCat !== 'Todas' ? uiState.reportGeralCat : 'Todas as Categorias';
           fileName = `relatorio_geral_elenco_${new Date().toISOString().slice(0, 10)}.pdf`;
-          drawHeader('Dossiê Geral do Elenco', state.teamName, `Relatório Executivo · Emitido em ${todayBR}`, [
-            `Atletas: ${state.athletes.length} (${avail} disp.)`,
-            `Campanha: ${wins}V-${draws}E-${losses}D`,
+          drawHeader(`Dossiê Geral do Elenco · ${catLbl}`, state.teamName, `Relatório Executivo · Emitido em ${todayBR}`, [
+            `Atletas: ${sq.total} (${sq.avail} disp.)`,
+            `Campanha: ${sq.wins}V-${sq.draws}E-${sq.losses}D (${sq.aproveitamento}%)`,
             `Índice: ${teamAvg.overall ? teamAvg.overall.toFixed(2) : '—'} / 10`
           ]);
           drawKpiBoxes([
-            { label: 'Campanha (V-E-D)', value: `${wins}V · ${draws}E · ${losses}D` },
-            { label: 'Gols (GP / GC)', value: `${gf} / ${ga}` },
-            { label: 'Presença Média', value: avgAttRate ? `${avgAttRate}%` : '—' },
-            { label: 'DM / Transição', value: `${dmCount} atl.` }
+            { label: 'Campanha (V-E-D)', value: `${sq.wins}V·${sq.draws}E·${sq.losses}D (${sq.aproveitamento}%)` },
+            { label: 'Gols / Clean Sh.', value: `${sq.gf}/${sq.ga} (${sq.cleanSheets} CS)` },
+            { label: 'Presença / RPE', value: `${sq.avgAttRate ? sq.avgAttRate + '%' : '—'} · ${sq.avgRpe}` },
+            { label: 'DM / Risco Carga', value: `${sq.dmCount} DM · ${sq.highRiskCount} Risco` }
+          ]);
+          drawKpiBoxes([
+            { label: 'Treinos (Vol.)', value: `${sq.completedTrainings}/${sq.totalTrainings} (${sq.totalTrainingMins}')` },
+            { label: 'Metas PDI', value: `${sq.totalPdis.length} ativas` },
+            { label: 'Testes Físicos', value: `${sq.totalPhysicalTests} reg.` },
+            { label: 'Idade Média', value: sq.avgAge !== '—' ? `${sq.avgAge} anos` : '—' }
           ]);
           drawKpiBoxes([
             { label: 'Técnica', value: teamAvg.tech.toFixed(1), num: teamAvg.tech },
@@ -10047,6 +10305,17 @@
             { label: 'Física', value: teamAvg.phys.toFixed(1), num: teamAvg.phys },
             { label: 'Comportamental', value: teamAvg.beh.toFixed(1), num: teamAvg.beh }
           ], true);
+          const posStr = Object.entries(sq.byPosition).map(([p, c]) => `${p}: ${c}`).join('  |  ') || '—';
+          const catStr = Object.entries(sq.byCategory).map(([c, n]) => `${c}: ${n}`).join('  |  ') || '—';
+          drawCallout('Distribuição do Elenco', `Por Posição: ${posStr}\nPor Categoria: ${catStr}`);
+          const rankTxt = [
+            `Top Avaliação: ${sq.topEval.map((r, i) => `${i + 1}. #${r.ath.number} ${r.ath.name.split(' ')[0]} (${r.overall.toFixed(2)})`).join(', ') || '—'}`,
+            `Top G+A: ${sq.topGA.map((r, i) => `${i + 1}. #${r.ath.number} ${r.ath.name.split(' ')[0]} (${r.goals}G/${r.assists}A)`).join(', ') || '—'}`,
+            `Mais Minutos: ${sq.topMinutes.map((r, i) => `${i + 1}. #${r.ath.number} ${r.ath.name.split(' ')[0]} (${r.minutes}')`).join(', ') || '—'}`,
+            `Assiduidade: ${sq.topAttendance.map((r, i) => `${i + 1}. #${r.ath.number} ${r.ath.name.split(' ')[0]} (${r.att.rate}%)`).join(', ') || '—'}`
+          ].join('\n');
+          drawCallout('Rankings & Líderes do Elenco (Top 3)', rankTxt);
+
           const repChartGeral = document.getElementById('report-chart-canvas');
           if (repChartGeral) {
             try {
@@ -10056,36 +10325,86 @@
               y += 52;
             } catch (e) {}
           }
-          drawSectionTitle('Quadro Consolidado — Quantitativo, G/A & Carga');
-          const rows = state.athletes.map(a => {
-            const l = getLatestEval(a.id);
-            const att = getAthleteAttendanceStats(a.id);
-            let g = 0, ast = 0;
-            finMatches.forEach(m => { const pr = m.playerRatings?.[a.id]; if (pr) { g += Number(pr.goals || 0); ast += Number(pr.assists || 0); } });
-            const wl = getAthleteWorkloadSummary(a.id);
-            return [`#${a.number}`, a.name, a.position, a.status, l ? evalOverall(l).toFixed(1) : '—', att.total ? att.rate + '%' : '—', `${g}/${ast}`, `${wl.totalAU}`];
+          drawSectionTitle('Quadro Consolidado Completo do Elenco');
+          const rows = sq.athleteRows.map(r => {
+            const a = r.ath;
+            const pil = r.latestEval ? `${r.tech.toFixed(1)}/${r.tact.toFixed(1)}/${r.phys.toFixed(1)}/${r.beh.toFixed(1)}` : '—';
+            return [
+              `#${a.number}`,
+              a.name,
+              `${a.position.slice(0, 7)}/${a.category || ''}`,
+              a.status === 'DM / Lesão' ? 'DM' : a.status.slice(0, 10),
+              pil,
+              r.latestEval ? r.overall.toFixed(1) : '—',
+              r.att.total ? r.att.rate + '%' : '—',
+              `${r.games}/${r.minutes}'`,
+              `${r.goals}/${r.assists}`,
+              r.games ? r.avgRating.toFixed(1) : '—',
+              `${r.wl.totalAU}`
+            ];
           });
-          drawTable(['#', 'Atleta', 'Posição', 'Status', 'Média', 'Pres.', 'G/A', 'Carga'], rows, [10, 44, 28, 28, 18, 18, 16, 20], 4);
-          drawSectionTitle('Parecer Qualitativo por Atleta');
-          state.athletes.forEach(a => drawCallout(`#${a.number} ${a.name} (${a.position})`, a.notes || 'Sem observações registradas.'));
+          drawTable(
+            ['#', 'Atleta', 'Pos/Cat', 'Status', 'T/T/F/C', 'Méd.', 'Pres.', 'J/Min', 'G/A', 'Nota', 'Carga'],
+            rows,
+            [8, 34, 21, 16, 26, 11, 12, 16, 12, 12, 14],
+            5
+          );
+          if (sq.activeInjuries.length || sq.totalPdis.length) {
+            drawSectionTitle('Departamento Médico & Metas PDI');
+            if (sq.activeInjuries.length) {
+              const dmLines = sq.activeInjuries.map(i => {
+                const athInj = state.athletes.find(x => x.id === i.athleteId);
+                return `${athInj ? '#' + athInj.number + ' ' + athInj.name : 'Atleta'}: ${i.region} (${i.type} · ${i.status})`;
+              }).join('\n');
+              drawCallout(`DM / Transição Ativo (${sq.activeInjuries.length})`, dmLines);
+            }
+            if (sq.totalPdis.length) {
+              const pdiLines = sq.totalPdis.slice(0, 8).map(g => {
+                const athPdi = state.athletes.find(x => x.id === g.athleteId);
+                return `${athPdi ? '#' + athPdi.number + ' ' + athPdi.name : 'Atleta'}: ${g.criterionLabel} (Alvo ${g.targetScore} até ${formatDateBR(g.deadline)})`;
+              }).join('\n');
+              drawCallout(`Metas PDI do Elenco (${sq.totalPdis.length})`, pdiLines);
+            }
+          }
+          drawSectionTitle('Parecer Qualitativo & Última Avaliação por Atleta');
+          sq.athleteRows.forEach(r => {
+            const a = r.ath;
+            const ev = r.latestEval;
+            const extraEv = ev && (ev.strengths || ev.improve)
+              ? `\nPontos Fortes: ${ev.strengths || '—'}  |  A Desenvolver: ${ev.improve || '—'}`
+              : '';
+            drawCallout(`#${a.number} ${a.name} (${a.position}${ev ? ' · Nota ' + r.overall.toFixed(1) : ''})`, (a.notes || 'Sem observações registradas.') + extraEv);
+          });
 
         } else if (uiState.reportType === 'individual') {
           const ath = state.athletes.find(a => a.id === (overrideAthleteId || uiState.reportAthleteId));
           if (!ath) { showToast('Selecione um atleta primeiro.', 'error'); return; }
           const evs = getAthleteEvals(ath.id);
+          const firstEv = evs.length >= 2 ? evs[0] : null;
           const latest = evs[evs.length - 1];
           const att = getAthleteAttendanceStats(ath.id);
           const indPdfSchema = getEvalSchemaForAthlete(ath);
           const det = latest ? getEvalDetails(latest, ath) : null;
           const wl = getAthleteWorkloadSummary(ath.id);
-          let mGames = 0, mGoals = 0, mAssists = 0, mMin = 0, mRatingSum = 0;
+          const isGkAthPdf = isGoalkeeper(ath);
+          let mGames = 0, mStarts = 0, mGoals = 0, mAssists = 0, mMin = 0, mRatingSum = 0;
+          let mShots = 0, mShotsOnTarget = 0, mKeyPasses = 0, mTackles = 0, mInterceptions = 0, mSaves = 0, mYc = 0, mRc = 0;
           (state.matches || []).forEach(m => {
             const pr = m.playerRatings?.[ath.id];
             if (m.status === 'Finalizado' && pr && (pr.role === 'Titular' || pr.role === 'Entrou')) {
               mGames++;
+              if (pr.role === 'Titular') mStarts++;
               mGoals += Number(pr.goals || 0);
               mAssists += Number(pr.assists || 0);
               mMin += Number(pr.minutes || 0);
+              mShots += Number(pr.shots || 0);
+              mShotsOnTarget += Number(pr.shotsOnTarget || 0);
+              mKeyPasses += Number(pr.keyPasses || 0);
+              mTackles += Number(pr.tackles || 0);
+              mInterceptions += Number(pr.interceptions || 0);
+              mSaves += Number(pr.saves || 0);
+              mYc += Number(pr.yc || 0);
+              mRc += Number(pr.rc || 0);
               mRatingSum += Number(pr.rating || 0);
             }
           });
@@ -10095,7 +10414,7 @@
           drawHeader('Dossiê Individual de Atleta', `#${ath.number} ${ath.name}`, `${ath.position} · ${ath.category} · ${ath.height ? ath.height + 'cm' : '—'} / ${ath.weight ? ath.weight + 'kg' : '—'} · Pé ${ath.dominantFoot || '—'}`, [
             `Status: ${ath.status}`,
             `Idade: ${calcAge(ath.birthDate)}`,
-            `Presença: ${att.total ? att.rate + '%' : '—'}`
+            `Presença: ${att.total ? att.rate + '%' : '—'} (${att.present}/${att.total})`
           ]);
 
           if (ath.photo) {
@@ -10125,12 +10444,30 @@
           }
 
           drawKpiBoxes([
-            { label: 'Jogos', value: String(mGames) },
+            { label: 'Jogos (Titular)', value: `${mGames} (${mStarts} tit.)` },
             { label: 'Gols / Assist.', value: `${mGoals} / ${mAssists}` },
             { label: 'Minutos', value: `${mMin}'` },
-            { label: 'Nota Jogos', value: mAvgRating },
-            { label: 'Carga Acum.', value: `${wl.totalAU} UA` }
+            { label: 'Nota Média', value: mAvgRating }
           ]);
+
+          drawKpiBoxes([
+            { label: isGkAthPdf ? 'Defesas (GK)' : 'Finaliz. (Alvo)', value: isGkAthPdf ? String(mSaves) : `${mShots} (${mShotsOnTarget})` },
+            { label: 'Passes-Chave', value: String(mKeyPasses) },
+            { label: 'Desarmes / Int.', value: `${mTackles} / ${mInterceptions}` },
+            { label: 'Cart. / RPE / Carga', value: `${mYc}A/${mRc}V · ${att.avgRpe ? att.avgRpe.toFixed(1) : '—'} · ${wl.totalAU}` }
+          ]);
+
+          if (firstEv && latest) {
+            const dOv = evalOverall(latest) - evalOverall(firstEv);
+            const pDeltas = indPdfSchema.map(p => {
+              const d = Number(latest[p.key]) - Number(firstEv[p.key]);
+              return `${p.label}: ${d >= 0 ? '+' : ''}${d.toFixed(1)}`;
+            }).join('  |  ');
+            drawCallout(
+              `Evolução nas Avaliações (${evs.length} reg. · ${formatDateBR(firstEv.date)} -> ${formatDateBR(latest.date)})`,
+              `Média Geral: ${evalOverall(firstEv).toFixed(2)} -> ${evalOverall(latest).toFixed(2)} (${dOv >= 0 ? '+' : ''}${dOv.toFixed(2)})\n${pDeltas}`
+            );
+          }
 
           drawKpiBoxes([
             { label: 'Técnica', value: latest ? Number(latest.tech).toFixed(1) : '—', num: latest ? Number(latest.tech) : 0 },
