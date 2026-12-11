@@ -1072,7 +1072,9 @@
           { id: 'pdi1', athleteId: 'a5', pillar: 'phys', criterionKey: 'intensidade', criterionLabel: 'Intensidade & Recuperação', targetScore: 8.4, deadline: '2026-12-30', actionPlan: 'Manter intensidade nos últimos 15 min dos coletivos + blocos de RSA.', status: 'Em Andamento' },
           { id: 'pdi2', athleteId: 'a7', pillar: 'tech', criterionKey: 'finalizacao', criterionLabel: 'Finalização & Chute', targetScore: 9.0, deadline: '2026-12-28', actionPlan: '20 min extras de finalização com perna esquerda 2x por semana.', status: 'Em Andamento' },
           { id: 'pdi3', athleteId: 'a4', pillar: 'tact', criterionKey: 'leitura', criterionLabel: 'Leitura de Jogo & Decisão', targetScore: 9.0, deadline: '2026-12-20', actionPlan: 'Referência na construção; focar em inversões longas.', status: 'Atingida' }
-        ]
+        ],
+        favoriteDrills: [],
+        recentDrills: []
       };
     }
 
@@ -1089,6 +1091,8 @@
             if (!Array.isArray(parsed.physicalTests)) parsed.physicalTests = createDemoState().physicalTests;
             if (!Array.isArray(parsed.pdiGoals)) parsed.pdiGoals = createDemoState().pdiGoals;
             if (typeof parsed.clubLogo === 'undefined') parsed.clubLogo = null;
+            if (!Array.isArray(parsed.favoriteDrills)) parsed.favoriteDrills = [];
+            if (!Array.isArray(parsed.recentDrills)) parsed.recentDrills = [];
             return parsed;
           }
         }
@@ -1296,6 +1300,98 @@
       return { tech, tact, phys, beh, overall: (tech + tact + phys + beh) / 4 };
     }
 
+    function isFavoriteDrill(id) {
+      return Array.isArray(state.favoriteDrills) && state.favoriteDrills.includes(id);
+    }
+
+    function toggleFavoriteDrill(id) {
+      if (!Array.isArray(state.favoriteDrills)) state.favoriteDrills = [];
+      const idx = state.favoriteDrills.indexOf(id);
+      let added = false;
+      if (idx >= 0) {
+        state.favoriteDrills.splice(idx, 1);
+      } else {
+        state.favoriteDrills.unshift(id);
+        added = true;
+      }
+      saveState();
+      return added;
+    }
+
+    function recordRecentDrill(id) {
+      if (!id) return;
+      if (!Array.isArray(state.recentDrills)) state.recentDrills = [];
+      state.recentDrills = [id, ...state.recentDrills.filter(x => x !== id)].slice(0, 10);
+      saveState();
+    }
+
+    function buildAthleteEvolutionChart(canvasEl, athleteId) {
+      if (!canvasEl || typeof Chart === 'undefined') return null;
+      const evs = getAthleteEvals(athleteId);
+      if (!evs.length) return null;
+      return new Chart(canvasEl, {
+        type: 'line',
+        data: {
+          labels: evs.map(e => formatDateBR(e.date)),
+          datasets: [
+            {
+              label: 'Média Geral',
+              data: evs.map(e => Number(evalOverall(e).toFixed(2))),
+              borderColor: '#dc2626',
+              backgroundColor: 'rgba(220,38,38,0.10)',
+              borderWidth: 3,
+              pointRadius: 4,
+              tension: 0.25,
+              fill: true
+            },
+            {
+              label: 'Técnica',
+              data: evs.map(e => Number(e.tech)),
+              borderColor: '#2563eb',
+              borderWidth: 1.8,
+              pointRadius: 3,
+              tension: 0.25
+            },
+            {
+              label: 'Tática',
+              data: evs.map(e => Number(e.tact)),
+              borderColor: '#18181b',
+              borderWidth: 1.8,
+              pointRadius: 3,
+              tension: 0.25
+            },
+            {
+              label: 'Física',
+              data: evs.map(e => Number(e.phys)),
+              borderColor: '#d97706',
+              borderWidth: 1.8,
+              pointRadius: 3,
+              tension: 0.25
+            },
+            {
+              label: 'Comportamental',
+              data: evs.map(e => Number(e.beh)),
+              borderColor: '#059669',
+              borderWidth: 1.8,
+              pointRadius: 3,
+              tension: 0.25
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { min: 0, max: 10, ticks: { stepSize: 2, font: { size: 10 } } },
+            x: { ticks: { font: { size: 10, weight: 'bold' } } }
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
     function getSquadReportStats(athletesSubset) {
       const list = Array.isArray(athletesSubset) ? athletesSubset : state.athletes;
       const subsetIds = new Set(list.map(a => a.id));
@@ -1444,8 +1540,37 @@
     }
 
     let activePdfPreviewUrl = null;
+    let activeFieldTimerInterval = null;
+
+    function clearFieldTimer() {
+      if (activeFieldTimerInterval) {
+        clearInterval(activeFieldTimerInterval);
+        activeFieldTimerInterval = null;
+      }
+    }
+
+    function playFieldBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        [0, 0.22].forEach(delay => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 880;
+          gain.gain.setValueAtTime(0.18, ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.18);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + delay);
+          osc.stop(ctx.currentTime + delay + 0.18);
+        });
+      } catch (e) {}
+    }
 
     function closeModal() {
+      clearFieldTimer();
       document.getElementById('modal-backdrop').classList.add('hidden');
       document.getElementById('modal-body').innerHTML = '';
       if (charts.modalRadar) { charts.modalRadar.destroy(); delete charts.modalRadar; }
@@ -3105,6 +3230,18 @@
             </button>
           </div>
 
+          ${uiState.evalAthleteFilter !== 'Todos' && list.length ? `
+            <div class="premium-card rounded-2xl p-4 sm:p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-900">Evolução Temporal do Atleta</h3>
+                  <p class="text-[11px] text-zinc-500">Curva da Média Geral e dos 4 pilares ao longo das avaliações registradas (${list.length} registro${list.length > 1 ? 's' : ''})</p>
+                </div>
+              </div>
+              <div class="relative h-56"><canvas id="eval-evo-chart-canvas"></canvas></div>
+            </div>
+          ` : ''}
+
           ${list.length ? `
             <div class="space-y-3">
               ${list.map(ev => {
@@ -3199,6 +3336,11 @@
         </div>
       `;
 
+      if (charts.evalEvoChart) { try { charts.evalEvoChart.destroy(); } catch (e) {} }
+      const evalEvoCanvas = document.getElementById('eval-evo-chart-canvas');
+      if (evalEvoCanvas && uiState.evalAthleteFilter !== 'Todos') {
+        charts.evalEvoChart = buildAthleteEvolutionChart(evalEvoCanvas, uiState.evalAthleteFilter);
+      }
       document.getElementById('eval-ath-filter').addEventListener('change', e => { uiState.evalAthleteFilter = e.target.value; renderEvaluations(container); lucide.createIcons(); });
       document.getElementById('btn-new-eval').addEventListener('click', () => openEvaluationFormModal());
       container.querySelectorAll('[data-toggle-eval]').forEach(b => b.addEventListener('click', () => {
@@ -5494,7 +5636,14 @@
         }));
 
         const allCatalog = [...userBuiltAsLib, ...CATALOG_100_TRAININGS];
-        const focusCounts = { Todos: allCatalog.length, 'Meus Montados': userBuiltAsLib.length };
+        const favIds = new Set(state.favoriteDrills || []);
+        const recOrder = (state.recentDrills || []).filter(id => allCatalog.some(x => x.id === id));
+        const focusCounts = {
+          Todos: allCatalog.length,
+          Favoritos: allCatalog.filter(x => favIds.has(x.id)).length,
+          Recentes: recOrder.length,
+          'Meus Montados': userBuiltAsLib.length
+        };
         DRILL_FOCUSES.forEach(f => { focusCounts[f] = CATALOG_100_TRAININGS.filter(x => x.focus === f).length; });
 
         container.innerHTML = `
@@ -5532,9 +5681,9 @@
 
               <!-- Quick Category Chips -->
               <div id="tr-lib-focus-chips" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-100">
-                ${['Todos', ...DRILL_FOCUSES, 'Meus Montados'].map(f => `
+                ${['Todos', 'Favoritos', 'Recentes', ...DRILL_FOCUSES, 'Meus Montados'].map(f => `
                   <button type="button" data-tr-lib-cat="${f}" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${uiState.trLibFocus === f ? 'bg-red-600 text-white shadow-xs' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">
-                    ${f} <span class="opacity-75 text-[10px]">(${focusCounts[f] ?? 0})</span>
+                    ${f === 'Favoritos' ? '★ Favoritos' : f === 'Recentes' ? '🕒 Recentes' : f} <span class="opacity-75 text-[10px]">(${focusCounts[f] ?? 0})</span>
                   </button>
                 `).join('')}
               </div>
@@ -5569,14 +5718,20 @@
             subWrap.innerHTML = '';
           }
 
-          const filteredLib = allCatalog.filter(item => {
+          const curFavIds = new Set(state.favoriteDrills || []);
+          const curRecIds = state.recentDrills || [];
+          let filteredLib = allCatalog.filter(item => {
             const q = uiState.trLibSearch.trim().toLowerCase();
             const matchQ = !q || item.title.toLowerCase().includes(q) || (item.description || '').toLowerCase().includes(q) || (item.coachingPoints || '').toLowerCase().includes(q) || (item.focus || '').toLowerCase().includes(q);
             const matchF = uiState.trLibFocus === 'Todos'
               ? true
-              : uiState.trLibFocus === 'Meus Montados'
-                ? !!item.isUserSession
-                : item.focus === uiState.trLibFocus;
+              : uiState.trLibFocus === 'Favoritos'
+                ? curFavIds.has(item.id)
+                : uiState.trLibFocus === 'Recentes'
+                  ? curRecIds.includes(item.id)
+                  : uiState.trLibFocus === 'Meus Montados'
+                    ? !!item.isUserSession
+                    : item.focus === uiState.trLibFocus;
             const matchSub = (!activeSubList || uiState.trLibTechSub === 'Todos' || item.isUserSession)
               ? true
               : getDrillSubcategory(item) === uiState.trLibTechSub;
@@ -5584,6 +5739,9 @@
             const matchPly = matchPlayersFilter(item.players, uiState.trLibPlayers);
             return matchQ && matchF && matchSub && matchDur && matchPly;
           });
+          if (uiState.trLibFocus === 'Recentes') {
+            filteredLib.sort((a, b) => curRecIds.indexOf(a.id) - curRecIds.indexOf(b.id));
+          }
 
           const visibleLib = filteredLib.slice(0, uiState.trLibLimit);
           const hasAnyFilter = !!(uiState.trLibSearch || uiState.trLibFocus !== 'Todos' || uiState.trLibDuration !== 'Todos' || uiState.trLibPlayers !== 'Todos');
@@ -5619,7 +5777,10 @@
                         <p class="text-xs text-zinc-600 mt-0.5 line-clamp-2">${escapeHtml(item.description)}</p>
                       </div>
                       <div class="flex sm:flex-col gap-1.5 shrink-0">
-                        <button type="button" data-preview-lib-item="${item.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-100 text-zinc-800 hover:bg-zinc-200">Ver Detalhes</button>
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" data-fav-lib-item="${item.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${curFavIds.has(item.id) ? 'bg-amber-50 border-amber-300 text-amber-600' : 'bg-white border-zinc-200 text-zinc-400 hover:text-amber-500'}" title="${curFavIds.has(item.id) ? 'Remover dos Favoritos' : 'Favoritar treino'}">★</button>
+                          <button type="button" data-preview-lib-item="${item.id}" class="flex-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-zinc-100 text-zinc-800 hover:bg-zinc-200">Detalhes</button>
+                        </div>
                         <button type="button" data-use-lib-item="${item.id}" class="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-600 text-white hover:bg-red-700 shadow-xs">
                           <i data-lucide="plus" class="w-3.5 h-3.5"></i> ${item.isUserSession ? 'Reutilizar' : 'Usar'}
                         </button>
@@ -5647,6 +5808,7 @@
                       <div class="px-4 pb-4 pt-2 border-t border-zinc-100 flex items-center justify-between gap-2">
                         <span class="text-[11px] font-semibold text-zinc-500">${escapeHtml(item.players)} atletas</span>
                         <div class="flex items-center gap-1.5">
+                          <button type="button" data-fav-lib-item="${item.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${curFavIds.has(item.id) ? 'bg-amber-50 border-amber-300 text-amber-600' : 'bg-white border-zinc-200 text-zinc-400 hover:text-amber-500'}" title="${curFavIds.has(item.id) ? 'Remover dos Favoritos' : 'Favoritar treino'}">★</button>
                           <button type="button" data-preview-lib-item="${item.id}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-100 text-zinc-800 hover:bg-zinc-200">Detalhes</button>
                           <button type="button" data-use-lib-item="${item.id}" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-600 text-white hover:bg-red-700 shadow-xs">
                             <i data-lucide="plus" class="w-3.5 h-3.5"></i> ${item.isUserSession ? 'Reutilizar' : 'Usar no Treino'}
@@ -5687,10 +5849,23 @@
             });
           });
 
+          resultsWrap.querySelectorAll('[data-fav-lib-item]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const added = toggleFavoriteDrill(btn.dataset.favLibItem);
+              showToast(added ? 'Adicionado aos Favoritos ★' : 'Removido dos Favoritos.');
+              const favChip = container.querySelector('[data-tr-lib-cat="Favoritos"] span');
+              if (favChip) favChip.textContent = `(${(state.favoriteDrills || []).filter(id => allCatalog.some(x => x.id === id)).length})`;
+              renderLibSubfiltersAndResults();
+            });
+          });
+
           resultsWrap.querySelectorAll('[data-use-lib-item]').forEach(btn => {
             btn.addEventListener('click', () => {
               const found = allCatalog.find(x => x.id === btn.dataset.useLibItem);
               if (!found) return;
+              recordRecentDrill(found.id);
+              const recChip = container.querySelector('[data-tr-lib-cat="Recentes"] span');
+              if (recChip) recChip.textContent = `(${(state.recentDrills || []).filter(id => allCatalog.some(x => x.id === id)).length})`;
               if (found.isUserSession) {
                 const orig = state.trainings.find(t => t.id === found.sourceTrainingId);
                 if (orig) openTrainingFormModal(null, { name: orig.title, category: orig.category, objective: orig.objective, intensity: orig.intensity, blocks: orig.blocks }, null);
@@ -5798,6 +5973,7 @@
                       </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5">
+                      <button data-tr-timer="${t.id}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-950 text-white hover:bg-zinc-800"><i data-lucide="timer" class="w-3.5 h-3.5 text-red-400"></i> Cronômetro</button>
                       <button data-tr-att="${t.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-700 hover:bg-red-100">Chamada</button>
                       <button data-tr-save-tpl="${t.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Salvar Modelo</button>
                       <button data-tr-pdf="${t.id}" class="p-1.5 rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600" title="Gerar PDF"><i data-lucide="file-text" class="w-4 h-4"></i></button>
@@ -5843,6 +6019,7 @@
 
         lucide.createIcons();
 
+        sessionsWrap.querySelectorAll('[data-tr-timer]').forEach(b => b.addEventListener('click', () => openTrainingTimerModal(b.dataset.trTimer)));
         sessionsWrap.querySelectorAll('[data-tr-att]').forEach(b => b.addEventListener('click', () => {
           uiState.selectedTrainingForAttendance = b.dataset.trAtt;
           setView('presenca');
@@ -6086,13 +6263,16 @@
         ...state.drills.map(d => ({ ...d, isCustom: true, image: d.image || generateDrillDiagramSVG(d) })),
         ...CATALOG_100_TRAININGS
       ];
-      const pickerCats = ['Todos', 'Meus', ...DRILL_FOCUSES];
+      const pickerCats = ['Todos', 'Favoritos', 'Recentes', 'Meus', ...DRILL_FOCUSES];
       let pickerTechSub = 'Todos';
 
       function renderPicker() {
+        const pFavIds = new Set(state.favoriteDrills || []);
+        const pRecIds = state.recentDrills || [];
         const mainPillsHtml = pickerCats.map(cat => {
           const active = pickerFocus === cat;
-          return `<button type="button" data-pcat="${cat}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${active ? 'bg-red-600 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">${cat === 'Meus' ? 'Meus Exercícios' : cat}</button>`;
+          const lbl = cat === 'Meus' ? 'Meus Exercícios' : cat === 'Favoritos' ? '★ Favoritos' : cat === 'Recentes' ? '🕒 Recentes' : cat;
+          return `<button type="button" data-pcat="${cat}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${active ? 'bg-red-600 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}">${lbl}</button>`;
         }).join('') + `
           <select id="picker-dur-sel" class="ml-auto px-2 py-1 text-[11px] rounded-lg border border-zinc-300 bg-white font-semibold">
             <option value="Todos" ${pickerDur === 'Todos' ? 'selected' : ''}>Qualquer duração</option>
@@ -6130,9 +6310,13 @@
         const matched = allPickerItems.filter(item => {
           const matchCat = pickerFocus === 'Todos'
             ? true
-            : pickerFocus === 'Meus'
-              ? !!item.isCustom
-              : item.focus === pickerFocus;
+            : pickerFocus === 'Favoritos'
+              ? pFavIds.has(item.id)
+              : pickerFocus === 'Recentes'
+                ? pRecIds.includes(item.id)
+                : pickerFocus === 'Meus'
+                  ? !!item.isCustom
+                  : item.focus === pickerFocus;
           const matchTech = (!FOCUS_SUBFILTERS[pickerFocus] || pickerTechSub === 'Todos')
             ? true
             : getDrillSubcategory(item) === pickerTechSub;
@@ -6140,6 +6324,9 @@
           const matchQ = !q || item.title.toLowerCase().includes(q) || (item.description || '').toLowerCase().includes(q);
           return matchCat && matchTech && matchD && matchQ;
         });
+        if (pickerFocus === 'Recentes') {
+          matched.sort((a, b) => pRecIds.indexOf(a.id) - pRecIds.indexOf(b.id));
+        }
 
         if (!matched.length) {
           pickerResults.innerHTML = '<div class="p-4 text-center text-xs text-zinc-500">Nenhum treino encontrado com esse filtro.</div>';
@@ -6159,16 +6346,26 @@
                 <p class="text-[11px] text-zinc-600 mt-1 line-clamp-2">${escapeHtml(item.description || '')}</p>
               </div>
             </div>
-            <div class="px-3 pb-3 pt-1">
-              <button type="button" data-pick-drill="${item.id}" class="w-full py-2 rounded-lg text-xs font-bold bg-zinc-950 text-white hover:bg-red-600 transition-colors">+ Adicionar à Sessão</button>
+            <div class="px-3 pb-3 pt-1 flex items-center gap-1.5">
+              <button type="button" data-pick-fav="${item.id}" class="px-2.5 py-2 rounded-lg text-xs font-bold border transition-colors ${pFavIds.has(item.id) ? 'bg-amber-50 border-amber-300 text-amber-600' : 'bg-white border-zinc-200 text-zinc-400 hover:text-amber-500'}" title="Favoritar">★</button>
+              <button type="button" data-pick-drill="${item.id}" class="flex-1 py-2 rounded-lg text-xs font-bold bg-zinc-950 text-white hover:bg-red-600 transition-colors">+ Adicionar à Sessão</button>
             </div>
           </div>
         `).join('');
+
+        pickerResults.querySelectorAll('[data-pick-fav]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const added = toggleFavoriteDrill(btn.dataset.pickFav);
+            showToast(added ? 'Adicionado aos Favoritos ★' : 'Removido dos Favoritos.');
+            renderPicker();
+          });
+        });
 
         pickerResults.querySelectorAll('[data-pick-drill]').forEach(btn => {
           btn.addEventListener('click', () => {
             const d = allPickerItems.find(x => x.id === btn.dataset.pickDrill);
             if (!d) return;
+            recordRecentDrill(d.id);
             blocks.push({ title: d.title, focus: d.focus, duration: d.duration, description: d.description, image: d.image || null });
             renderBlocksEditor();
             btn.textContent = '✓ Adicionado';
@@ -6263,6 +6460,146 @@
         }
       });
       return { games, minutes, goals, assists, shots, tackles, yc, rc, avgRating: ratings.length ? avg(ratings) : 0 };
+    }
+
+    function openTrainingTimerModal(trainingId) {
+      const tr = state.trainings.find(x => x.id === trainingId);
+      if (!tr) return;
+      const blocks = (tr.blocks && tr.blocks.length)
+        ? tr.blocks
+        : [{ title: tr.title, focus: 'Geral', duration: 30, description: tr.objective || 'Sessão em campo.' }];
+
+      let blockIdx = 0;
+      let remainingSec = Math.max(1, Number(blocks[0].duration || 10)) * 60;
+      let running = false;
+
+      const html = `
+        <div class="space-y-4">
+          <div class="p-4 rounded-2xl bg-zinc-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-red-400">Cronômetro de Campo · ${escapeHtml(tr.category || '')}</div>
+              <div class="text-base font-extrabold mt-0.5">${escapeHtml(tr.title)}</div>
+              <div id="tt-block-counter" class="text-xs text-zinc-400 mt-0.5">Bloco 1 de ${blocks.length}</div>
+            </div>
+            <div class="text-center sm:text-right">
+              <div id="tt-clock" class="text-4xl font-black tracking-tight tabular-nums text-white">00:00</div>
+              <div id="tt-status-lbl" class="text-[11px] font-semibold text-zinc-400">Pausado</div>
+            </div>
+          </div>
+
+          <div class="w-full h-2.5 bg-zinc-200 rounded-full overflow-hidden">
+            <div id="tt-progress" class="h-full bg-red-600 transition-all" style="width:100%"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button id="tt-prev" type="button" class="px-3 py-2 rounded-xl text-xs font-bold bg-zinc-100 text-zinc-800 hover:bg-zinc-200">◀ Anterior</button>
+            <button id="tt-toggle" type="button" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-red-600 text-white hover:bg-red-700 shadow-sm">▶ Iniciar</button>
+            <button id="tt-plus1" type="button" class="px-3 py-2 rounded-xl text-xs font-bold bg-zinc-100 text-zinc-800 hover:bg-zinc-200">+1 min</button>
+            <button id="tt-reset" type="button" class="px-3 py-2 rounded-xl text-xs font-bold bg-zinc-100 text-zinc-800 hover:bg-zinc-200">↺ Reiniciar</button>
+            <button id="tt-next" type="button" class="px-3 py-2 rounded-xl text-xs font-bold bg-zinc-950 text-white hover:bg-zinc-800">Próximo ▶</button>
+          </div>
+
+          <div id="tt-active-card" class="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2"></div>
+
+          <div class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">Sequência de Blocos</div>
+            <div id="tt-blocks-list" class="space-y-1.5"></div>
+          </div>
+        </div>
+      `;
+
+      openModal(`Cronômetro de Treino — ${tr.title}`, html, 'max-w-2xl');
+
+      const fmtClock = (sec) => {
+        const s = Math.max(0, Math.floor(sec));
+        const m = String(Math.floor(s / 60)).padStart(2, '0');
+        const r = String(s % 60).padStart(2, '0');
+        return `${m}:${r}`;
+      };
+
+      function syncTimerUI() {
+        const cur = blocks[blockIdx];
+        const totalSec = Math.max(1, Number(cur.duration || 10)) * 60;
+        const pct = Math.max(0, Math.min(100, Math.round((remainingSec / totalSec) * 100)));
+        const clockEl = document.getElementById('tt-clock');
+        const progEl = document.getElementById('tt-progress');
+        const cntEl = document.getElementById('tt-block-counter');
+        const stEl = document.getElementById('tt-status-lbl');
+        const togEl = document.getElementById('tt-toggle');
+        const cardEl = document.getElementById('tt-active-card');
+        const listEl = document.getElementById('tt-blocks-list');
+        if (!clockEl) { clearFieldTimer(); return; }
+
+        clockEl.textContent = fmtClock(remainingSec);
+        progEl.style.width = `${pct}%`;
+        cntEl.textContent = `Bloco ${blockIdx + 1} de ${blocks.length} · ${cur.focus || 'Geral'} (${cur.duration || 10} min)`;
+        stEl.textContent = running ? 'Em andamento...' : (remainingSec === 0 ? 'Bloco concluído!' : 'Pausado');
+        togEl.textContent = running ? '⏸ Pausar' : '▶ Iniciar';
+
+        cardEl.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-600 text-white">${escapeHtml(cur.focus || 'Geral')}</span>
+              <h4 class="text-sm font-extrabold text-zinc-900 mt-1">${escapeHtml(cur.title)}</h4>
+              <p class="text-xs text-zinc-600 mt-1">${escapeHtml(cur.description || 'Sem descrição.')}</p>
+            </div>
+            ${cur.image ? `<img src="${cur.image}" alt="${escapeHtml(cur.title)}" class="w-28 h-20 rounded-lg object-contain bg-[#0b3b24] border border-zinc-200 shrink-0" />` : ''}
+          </div>
+        `;
+
+        listEl.innerHTML = blocks.map((b, i) => `
+          <button type="button" data-tt-jump="${i}" class="w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between transition ${i === blockIdx ? 'bg-zinc-950 text-white border-red-600' : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50'}">
+            <span class="font-bold truncate">${i + 1}. ${escapeHtml(b.title)}</span>
+            <span class="font-semibold shrink-0 ml-2">${Number(b.duration || 10)} min</span>
+          </button>
+        `).join('');
+
+        listEl.querySelectorAll('[data-tt-jump]').forEach(btn => btn.addEventListener('click', () => {
+          blockIdx = Number(btn.dataset.ttJump);
+          remainingSec = Math.max(1, Number(blocks[blockIdx].duration || 10)) * 60;
+          syncTimerUI();
+        }));
+      }
+
+      function selectBlock(idx) {
+        blockIdx = Math.max(0, Math.min(blocks.length - 1, idx));
+        remainingSec = Math.max(1, Number(blocks[blockIdx].duration || 10)) * 60;
+        syncTimerUI();
+      }
+
+      document.getElementById('tt-toggle').addEventListener('click', () => {
+        running = !running;
+        if (running) {
+          clearFieldTimer();
+          activeFieldTimerInterval = setInterval(() => {
+            if (!running) return;
+            if (remainingSec > 0) {
+              remainingSec--;
+              syncTimerUI();
+            } else {
+              running = false;
+              clearFieldTimer();
+              playFieldBeep();
+              showToast(`Bloco "${blocks[blockIdx].title}" concluído!`);
+              syncTimerUI();
+            }
+          }, 1000);
+        } else {
+          clearFieldTimer();
+        }
+        syncTimerUI();
+      });
+
+      document.getElementById('tt-plus1').addEventListener('click', () => { remainingSec += 60; syncTimerUI(); });
+      document.getElementById('tt-reset').addEventListener('click', () => {
+        running = false; clearFieldTimer();
+        remainingSec = Math.max(1, Number(blocks[blockIdx].duration || 10)) * 60;
+        syncTimerUI();
+      });
+      document.getElementById('tt-prev').addEventListener('click', () => selectBlock(blockIdx - 1));
+      document.getElementById('tt-next').addEventListener('click', () => selectBlock(blockIdx + 1));
+
+      syncTimerUI();
     }
 
     function renderMatches(container) {
@@ -6371,6 +6708,9 @@
                       </div>
 
                       <div class="flex flex-wrap items-center gap-1.5">
+                        <button data-m-live="${m.id}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs">
+                          <i data-lucide="play-circle" class="w-3.5 h-3.5"></i> Ao Vivo
+                        </button>
                         <button data-m-callup="${m.id}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-zinc-100 text-zinc-900 border border-zinc-300 hover:bg-zinc-200">
                           <i data-lucide="list-checks" class="w-3.5 h-3.5 text-red-600"></i> Convocação
                         </button>
@@ -6472,6 +6812,7 @@
       document.getElementById('m-status').addEventListener('change', e => { uiState.matchStatusFilter = e.target.value; renderMatches(container); lucide.createIcons(); });
       document.getElementById('btn-new-match').addEventListener('click', () => openMatchFormModal());
 
+      container.querySelectorAll('[data-m-live]').forEach(b => b.addEventListener('click', () => openLiveMatchModal(b.dataset.mLive)));
       container.querySelectorAll('[data-m-callup]').forEach(b => b.addEventListener('click', () => openMatchCallupModal(b.dataset.mCallup)));
       container.querySelectorAll('[data-m-scout]').forEach(b => b.addEventListener('click', () => openMatchScoutModal(b.dataset.mScout)));
       container.querySelectorAll('[data-m-stats]').forEach(b => b.addEventListener('click', () => openMatchStatsModal(b.dataset.mStats)));
@@ -6491,6 +6832,386 @@
           showToast('Jogo removido.');
         });
       }));
+    }
+
+    function openLiveMatchModal(matchId) {
+      const m = state.matches.find(x => x.id === matchId);
+      if (!m) return;
+      if (!state.athletes.length) {
+        showToast('Cadastre atletas no elenco primeiro.', 'error');
+        return;
+      }
+
+      if (!m.liveSession) {
+        const callupIds = (m.callup && Array.isArray(m.callup.selectedIds) && m.callup.selectedIds.length)
+          ? m.callup.selectedIds
+          : state.athletes.filter(a => a.status === 'Disponível').map(a => a.id);
+        const initialStarters = callupIds.slice(0, 11);
+        m.liveSession = {
+          halfDuration: 35,
+          phase: 'pre',
+          elapsedSeconds: 0,
+          ourGoals: Number(m.goalsFor || 0),
+          oppGoals: Number(m.goalsAgainst || 0),
+          starterIds: [...initialStarters],
+          onPitchIds: [...initialStarters],
+          events: []
+        };
+      }
+      const ls = m.liveSession;
+      let running = false;
+      let selectedAthId = ls.onPitchIds[0] || state.athletes[0].id;
+
+      const html = `
+        <div class="space-y-3.5">
+          <!-- Placar & Cronômetro -->
+          <div class="p-4 rounded-2xl bg-zinc-950 text-white space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-red-400">Modo Jogo ao Vivo · ${escapeHtml(m.competition || 'Partida')}</div>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-zinc-400">Tempo/parte:</span>
+                <select id="lm-half-dur" class="px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-white text-xs font-bold">
+                  ${[25, 30, 35, 40, 45].map(min => `<option value="${min}" ${Number(ls.halfDuration) === min ? 'selected' : ''}>${min} min</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-3 text-lg sm:text-xl font-black">
+                <span class="truncate max-w-[140px]">${escapeHtml(state.teamName)}</span>
+                <span id="lm-score" class="px-3.5 py-1 rounded-xl bg-red-600 text-white text-xl tabular-nums">${ls.ourGoals} × ${ls.oppGoals}</span>
+                <span class="truncate max-w-[140px]">${escapeHtml(m.opponent)}</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <div class="text-right">
+                  <div id="lm-clock" class="text-3xl font-black tabular-nums">00:00</div>
+                  <div id="lm-phase-lbl" class="text-[11px] font-bold text-emerald-400">Pré-Jogo</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
+              <button id="lm-btn-toggle" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700">▶ Iniciar 1ºT</button>
+              <button id="lm-btn-ht" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-zinc-800 text-zinc-200 hover:bg-zinc-700">Intervalo</button>
+              <button id="lm-btn-2h" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-zinc-800 text-zinc-200 hover:bg-zinc-700">Iniciar 2ºT</button>
+              <button id="lm-btn-m1" type="button" class="px-2 py-1.5 rounded-xl text-xs font-bold bg-zinc-800 text-zinc-300 hover:bg-zinc-700">-1'</button>
+              <button id="lm-btn-p1" type="button" class="px-2 py-1.5 rounded-xl text-xs font-bold bg-zinc-800 text-zinc-300 hover:bg-zinc-700">+1'</button>
+              <button id="lm-btn-finish" type="button" class="ml-auto px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-red-600 text-white hover:bg-red-700">Encerrar &amp; Preencher Súmula</button>
+            </div>
+          </div>
+
+          <!-- Seleção de Atleta & Lances Rápidos -->
+          <div class="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Atleta do Lance (em campo)</label>
+                <select id="lm-ath-sel" class="w-full px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-bold"></select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Assistência (opcional, se for Gol)</label>
+                <select id="lm-assist-sel" class="w-full px-3 py-2 text-xs rounded-xl border border-zinc-300 bg-white font-semibold"></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <button type="button" data-lm-ev="goal" class="py-2 px-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700">⚽ Gol Nosso</button>
+              <button type="button" data-lm-ev="shot_on" class="py-2 px-2 rounded-xl text-xs font-bold bg-zinc-950 text-white hover:bg-zinc-800">🎯 Fin. no Alvo</button>
+              <button type="button" data-lm-ev="shot_off" class="py-2 px-2 rounded-xl text-xs font-bold bg-white border border-zinc-300 text-zinc-800 hover:bg-zinc-100">🥅 Fin. pra Fora</button>
+              <button type="button" data-lm-ev="key_pass" class="py-2 px-2 rounded-xl text-xs font-bold bg-white border border-zinc-300 text-zinc-800 hover:bg-zinc-100">🔑 Passe-Chave</button>
+              <button type="button" data-lm-ev="tackle" class="py-2 px-2 rounded-xl text-xs font-bold bg-white border border-zinc-300 text-zinc-800 hover:bg-zinc-100">🛡️ Desarme</button>
+              <button type="button" data-lm-ev="interception" class="py-2 px-2 rounded-xl text-xs font-bold bg-white border border-zinc-300 text-zinc-800 hover:bg-zinc-100">⚡ Interceptação</button>
+              <button type="button" data-lm-ev="save" class="py-2 px-2 rounded-xl text-xs font-bold bg-white border border-zinc-300 text-zinc-800 hover:bg-zinc-100">🧤 Defesa (GK)</button>
+              <button type="button" data-lm-ev="corner" class="py-2 px-2 rounded-xl text-xs font-bold bg-white border border-zinc-300 text-zinc-800 hover:bg-zinc-100">🚩 Escanteio</button>
+              <button type="button" data-lm-ev="yc" class="py-2 px-2 rounded-xl text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200">🟨 Amarelo</button>
+              <button type="button" data-lm-ev="rc" class="py-2 px-2 rounded-xl text-xs font-bold bg-rose-100 text-rose-900 border border-rose-300 hover:bg-rose-200">🟥 Vermelho</button>
+              <button type="button" data-lm-ev="opp_goal" class="sm:col-span-2 py-2 px-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700">⚽ Gol do Adversário</button>
+            </div>
+          </div>
+
+          <!-- Substituição Rápida -->
+          <div class="p-3.5 rounded-2xl bg-white border border-zinc-200">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-700 mb-2">Substituição Rápida</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+              <div>
+                <label class="block text-[10px] font-semibold text-zinc-500 mb-1">Quem Sai (em campo)</label>
+                <select id="lm-sub-out" class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-zinc-300 bg-white"></select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-zinc-500 mb-1">Quem Entra (banco)</label>
+                <select id="lm-sub-in" class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-zinc-300 bg-white"></select>
+              </div>
+              <button id="lm-btn-sub" type="button" class="py-2 px-3 rounded-xl text-xs font-bold bg-zinc-950 text-white hover:bg-red-600">🔄 Substituir Agora</button>
+            </div>
+          </div>
+
+          <!-- Resumo Parcial & Timeline -->
+          <div id="lm-live-totals" class="px-3 py-2 rounded-xl bg-zinc-100 text-[11px] font-semibold text-zinc-700 flex flex-wrap gap-x-3 gap-y-1"></div>
+          <div class="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-500">Linha do Tempo do Jogo</div>
+            <div id="lm-timeline" class="space-y-1"></div>
+          </div>
+        </div>
+      `;
+
+      openModal(`Jogo ao Vivo — ${state.teamName} x ${m.opponent}`, html, 'max-w-3xl');
+
+      const athLabel = (id) => {
+        const a = state.athletes.find(x => x.id === id);
+        return a ? `#${a.number} ${a.name}` : 'Atleta';
+      };
+
+      const curMinute = () => Math.max(1, Math.ceil(ls.elapsedSeconds / 60) || 1);
+
+      const phaseNames = { pre: 'Pré-Jogo', '1T': '1º Tempo', HT: 'Intervalo', '2T': '2º Tempo', FT: 'Encerrado' };
+      const evLabels = {
+        goal: '⚽ Gol',
+        opp_goal: '⚽ Gol Adversário',
+        shot_on: '🎯 Finalização no Alvo',
+        shot_off: '🥅 Finalização pra Fora',
+        key_pass: '🔑 Passe-Chave',
+        tackle: '🛡️ Desarme',
+        interception: '⚡ Interceptação',
+        save: '🧤 Defesa (GK)',
+        corner: '🚩 Escanteio',
+        yc: '🟨 Cartão Amarelo',
+        rc: '🟥 Cartão Vermelho',
+        sub: '🔄 Substituição'
+      };
+
+      function refreshSelects() {
+        const onPitchSet = new Set(ls.onPitchIds);
+        const pitchAthletes = state.athletes.filter(a => onPitchSet.has(a.id));
+        const benchAthletes = state.athletes.filter(a => !onPitchSet.has(a.id));
+        const athPool = pitchAthletes.length ? pitchAthletes : state.athletes;
+
+        const athSel = document.getElementById('lm-ath-sel');
+        const assistSel = document.getElementById('lm-assist-sel');
+        const subOut = document.getElementById('lm-sub-out');
+        const subIn = document.getElementById('lm-sub-in');
+        if (!athSel) return;
+
+        if (!athPool.some(a => a.id === selectedAthId)) selectedAthId = athPool[0]?.id || '';
+        athSel.innerHTML = athPool.map(a => `<option value="${a.id}" ${a.id === selectedAthId ? 'selected' : ''}>#${a.number} ${escapeHtml(a.name)} (${escapeHtml(a.position)})</option>`).join('');
+        assistSel.innerHTML = `<option value="">Sem assistência</option>` + athPool.map(a => `<option value="${a.id}">#${a.number} ${escapeHtml(a.name)}</option>`).join('');
+        subOut.innerHTML = athPool.map(a => `<option value="${a.id}">#${a.number} ${escapeHtml(a.name)}</option>`).join('');
+        subIn.innerHTML = (benchAthletes.length ? benchAthletes : state.athletes).map(a => `<option value="${a.id}">#${a.number} ${escapeHtml(a.name)}</option>`).join('');
+      }
+
+      function refreshLiveUI() {
+        const clockEl = document.getElementById('lm-clock');
+        const phaseEl = document.getElementById('lm-phase-lbl');
+        const scoreEl = document.getElementById('lm-score');
+        const togBtn = document.getElementById('lm-btn-toggle');
+        const totalsEl = document.getElementById('lm-live-totals');
+        const tlEl = document.getElementById('lm-timeline');
+        if (!clockEl) { clearFieldTimer(); return; }
+
+        const mins = String(Math.floor(ls.elapsedSeconds / 60)).padStart(2, '0');
+        const secs = String(ls.elapsedSeconds % 60).padStart(2, '0');
+        clockEl.textContent = `${mins}:${secs}`;
+        phaseEl.textContent = (phaseNames[ls.phase] || 'Em Jogo') + (running ? ' (Rodando)' : ' (Pausado)');
+        scoreEl.textContent = `${ls.ourGoals} × ${ls.oppGoals}`;
+        togBtn.textContent = running ? '⏸ Pausar' : (ls.phase === 'pre' ? '▶ Iniciar 1ºT' : '▶ Retomar');
+
+        const shotsOn = ls.events.filter(e => e.type === 'shot_on' || e.type === 'goal').length;
+        const shotsTot = shotsOn + ls.events.filter(e => e.type === 'shot_off').length;
+        const kps = ls.events.filter(e => e.type === 'key_pass').length;
+        const tks = ls.events.filter(e => e.type === 'tackle').length;
+        const ints = ls.events.filter(e => e.type === 'interception').length;
+        const svs = ls.events.filter(e => e.type === 'save').length;
+        const cor = ls.events.filter(e => e.type === 'corner').length;
+        totalsEl.innerHTML = `<span>Chutes: <strong>${shotsTot}</strong> (${shotsOn} alvo)</span><span>·</span><span>Passes-Chave: <strong>${kps}</strong></span><span>·</span><span>Desarmes/Int.: <strong>${tks}/${ints}</strong></span><span>·</span><span>Defesas GK: <strong>${svs}</strong></span><span>·</span><span>Escanteios: <strong>${cor}</strong></span>`;
+
+        if (!ls.events.length) {
+          tlEl.innerHTML = '<div class="text-xs text-zinc-400 py-2">Nenhum lance registrado ainda. Selecione o atleta e toque nos botões acima.</div>';
+        } else {
+          tlEl.innerHTML = ls.events.slice().reverse().map(ev => {
+            let desc = evLabels[ev.type] || ev.type;
+            if (ev.type === 'sub') {
+              desc += `: Sai ${athLabel(ev.athleteId)} → Entra ${athLabel(ev.subInId)}`;
+            } else if (ev.type === 'opp_goal') {
+              desc += ` (${m.opponent})`;
+            } else if (ev.type === 'corner') {
+              desc += ` (${state.teamName})`;
+            } else {
+              desc += ` — ${athLabel(ev.athleteId)}`;
+              if (ev.assistId) desc += ` (Assist: ${athLabel(ev.assistId)})`;
+            }
+            return `
+              <div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white border border-zinc-200 text-xs">
+                <div><strong class="text-red-600 tabular-nums mr-1.5">${ev.minute}'</strong><span>${escapeHtml(desc)}</span></div>
+                <button type="button" data-lm-del-ev="${ev.id}" class="text-zinc-400 hover:text-rose-600 font-bold px-1" title="Desfazer lance">×</button>
+              </div>
+            `;
+          }).join('');
+
+          tlEl.querySelectorAll('[data-lm-del-ev]').forEach(b => b.addEventListener('click', () => {
+            const ev = ls.events.find(x => x.id === b.dataset.lmDelEv);
+            if (!ev) return;
+            if (ev.type === 'goal' && ls.ourGoals > 0) ls.ourGoals--;
+            if (ev.type === 'opp_goal' && ls.oppGoals > 0) ls.oppGoals--;
+            ls.events = ls.events.filter(x => x.id !== ev.id);
+            saveState();
+            refreshLiveUI();
+          }));
+        }
+      }
+
+      refreshSelects();
+      refreshLiveUI();
+
+      document.getElementById('lm-ath-sel').addEventListener('change', e => { selectedAthId = e.target.value; });
+      document.getElementById('lm-half-dur').addEventListener('change', e => { ls.halfDuration = Number(e.target.value) || 35; saveState(); });
+
+      function startClock() {
+        running = true;
+        if (ls.phase === 'pre') ls.phase = '1T';
+        clearFieldTimer();
+        activeFieldTimerInterval = setInterval(() => {
+          if (!running) return;
+          ls.elapsedSeconds++;
+          if (ls.elapsedSeconds % 15 === 0) saveState();
+          refreshLiveUI();
+        }, 1000);
+        saveState();
+        refreshLiveUI();
+      }
+
+      document.getElementById('lm-btn-toggle').addEventListener('click', () => {
+        if (running) { running = false; clearFieldTimer(); saveState(); refreshLiveUI(); }
+        else startClock();
+      });
+      document.getElementById('lm-btn-ht').addEventListener('click', () => {
+        running = false; clearFieldTimer(); ls.phase = 'HT'; saveState(); refreshLiveUI();
+      });
+      document.getElementById('lm-btn-2h').addEventListener('click', () => {
+        ls.phase = '2T';
+        if (ls.elapsedSeconds < ls.halfDuration * 60) ls.elapsedSeconds = ls.halfDuration * 60;
+        startClock();
+      });
+      document.getElementById('lm-btn-p1').addEventListener('click', () => { ls.elapsedSeconds += 60; saveState(); refreshLiveUI(); });
+      document.getElementById('lm-btn-m1').addEventListener('click', () => { ls.elapsedSeconds = Math.max(0, ls.elapsedSeconds - 60); saveState(); refreshLiveUI(); });
+
+      document.querySelectorAll('[data-lm-ev]').forEach(btn => btn.addEventListener('click', () => {
+        const type = btn.dataset.lmEv;
+        const athId = document.getElementById('lm-ath-sel').value;
+        const assistVal = document.getElementById('lm-assist-sel').value;
+        const assistId = (type === 'goal' && assistVal && assistVal !== athId) ? assistVal : null;
+        if (type === 'goal') ls.ourGoals++;
+        if (type === 'opp_goal') ls.oppGoals++;
+        ls.events.push({ id: uid('lev'), minute: curMinute(), phase: ls.phase, type, athleteId: athId, assistId });
+        if (type === 'goal') document.getElementById('lm-assist-sel').value = '';
+        saveState();
+        refreshLiveUI();
+        showToast(`${evLabels[type]} (${curMinute()}')`);
+      }));
+
+      document.getElementById('lm-btn-sub').addEventListener('click', () => {
+        const outId = document.getElementById('lm-sub-out').value;
+        const inId = document.getElementById('lm-sub-in').value;
+        if (!outId || !inId || outId === inId) {
+          showToast('Escolha atletas diferentes para sair e entrar.', 'error');
+          return;
+        }
+        ls.onPitchIds = ls.onPitchIds.filter(id => id !== outId);
+        if (!ls.onPitchIds.includes(inId)) ls.onPitchIds.push(inId);
+        ls.events.push({ id: uid('lev'), minute: curMinute(), phase: ls.phase, type: 'sub', athleteId: outId, subInId: inId });
+        saveState();
+        refreshSelects();
+        refreshLiveUI();
+        showToast(`Substituição aos ${curMinute()}' registrada!`);
+      });
+
+      document.getElementById('lm-btn-finish').addEventListener('click', () => {
+        running = false;
+        clearFieldTimer();
+        ls.phase = 'FT';
+        const finalMin = Math.max(1, Math.round(ls.elapsedSeconds / 60) || (ls.halfDuration * 2));
+        const existingRatings = m.playerRatings || {};
+        const newRatings = {};
+        const starterSet = new Set(ls.starterIds || []);
+        const subInMin = {};
+        const subOutMin = {};
+        ls.events.forEach(ev => {
+          if (ev.type === 'sub') {
+            if (ev.athleteId && subOutMin[ev.athleteId] === undefined) subOutMin[ev.athleteId] = ev.minute;
+            if (ev.subInId && subInMin[ev.subInId] === undefined) subInMin[ev.subInId] = ev.minute;
+          }
+        });
+
+        state.athletes.forEach(a => {
+          const prev = existingRatings[a.id] || {};
+          const evsForAth = ls.events.filter(e => e.athleteId === a.id || e.assistId === a.id || e.subInId === a.id);
+          const isStarter = starterSet.has(a.id);
+          const cameIn = subInMin[a.id] !== undefined;
+          const played = isStarter || cameIn || evsForAth.some(e => e.type !== 'sub' && e.type !== 'opp_goal' && e.type !== 'corner');
+
+          let mins = 0;
+          if (isStarter) {
+            mins = Math.max(1, (subOutMin[a.id] !== undefined ? subOutMin[a.id] : finalMin));
+          } else if (cameIn) {
+            const outT = subOutMin[a.id] !== undefined ? subOutMin[a.id] : finalMin;
+            mins = Math.max(1, outT - subInMin[a.id]);
+          } else if (played) {
+            mins = prev.minutes || finalMin;
+          }
+
+          let goals = 0, assists = 0, shots = 0, shotsOnTarget = 0, keyPasses = 0, tackles = 0, interceptions = 0, saves = 0, yc = 0, rc = 0;
+          ls.events.forEach(e => {
+            if (e.athleteId === a.id) {
+              if (e.type === 'goal') { goals++; shots++; shotsOnTarget++; }
+              else if (e.type === 'shot_on') { shots++; shotsOnTarget++; }
+              else if (e.type === 'shot_off') { shots++; }
+              else if (e.type === 'key_pass') { keyPasses++; }
+              else if (e.type === 'tackle') { tackles++; }
+              else if (e.type === 'interception') { interceptions++; }
+              else if (e.type === 'save') { saves++; }
+              else if (e.type === 'yc') { yc++; }
+              else if (e.type === 'rc') { rc++; }
+            }
+            if (e.assistId === a.id && e.type === 'goal') assists++;
+          });
+
+          const role = isStarter ? 'Titular' : cameIn ? 'Entrou' : (played ? 'Titular' : (prev.role || 'Banco'));
+          newRatings[a.id] = {
+            role,
+            minutes: played ? mins : 0,
+            goals, assists, shots, shotsOnTarget, keyPasses, tackles, interceptions, saves, yc, rc,
+            rpe: prev.rpe ?? 7,
+            rating: played ? (Number(prev.rating) > 0 ? Number(prev.rating) : 7.0) : 0,
+            note: prev.note || ''
+          };
+        });
+
+        m.goalsFor = ls.ourGoals;
+        m.goalsAgainst = ls.oppGoals;
+        m.status = 'Finalizado';
+        m.playerRatings = newRatings;
+
+        const sumShotsOn = ls.events.filter(e => e.type === 'shot_on' || e.type === 'goal').length;
+        const sumShotsTot = sumShotsOn + ls.events.filter(e => e.type === 'shot_off').length;
+        const sumTackles = ls.events.filter(e => e.type === 'tackle').length;
+        const sumCorners = ls.events.filter(e => e.type === 'corner').length;
+        const sumYc = ls.events.filter(e => e.type === 'yc').length;
+        const sumRc = ls.events.filter(e => e.type === 'rc').length;
+        m.stats = {
+          ...(m.stats || {}),
+          possession: m.stats?.possession ?? 50,
+          passAccuracy: m.stats?.passAccuracy ?? 75,
+          shots: sumShotsTot,
+          shotsOnTarget: sumShotsOn,
+          tackles: sumTackles,
+          corners: sumCorners,
+          yellowCards: sumYc,
+          redCards: sumRc
+        };
+
+        saveState();
+        closeModal();
+        renderView();
+        showToast('Jogo encerrado! Súmula pós-jogo preenchida automaticamente.');
+        openMatchPlayerRatingsModal(m.id);
+      });
     }
 
     function openMatchFormModal(matchId = null) {
@@ -9408,6 +10129,13 @@
                 <div class="relative h-64"><canvas id="report-chart-canvas"></canvas></div>
               </div>
 
+              ${evs.length >= 2 ? `
+                <div class="p-4 rounded-2xl bg-zinc-50 border border-zinc-200">
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-800 mb-2">Evolução Temporal das Avaliações (${evs.length} registros)</div>
+                  <div class="relative h-56"><canvas id="report-evo-chart-canvas"></canvas></div>
+                </div>
+              ` : ''}
+
               ${det ? `
                 <div>
                   <div class="flex items-center gap-2 mb-3">
@@ -10041,6 +10769,11 @@
               plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } }
             }
           });
+          if (charts.reportEvoChart) { try { charts.reportEvoChart.destroy(); } catch (e) {} }
+          const repEvoEl = document.getElementById('report-evo-chart-canvas');
+          if (repEvoEl && athR) {
+            charts.reportEvoChart = buildAthleteEvolutionChart(repEvoEl, athR.id);
+          }
         }
       }
       const repAth = document.getElementById('rep-ath');
@@ -10483,6 +11216,15 @@
               drawSectionTitle('Comparativo de Performance (Atleta vs. Média do Elenco)');
               doc.addImage(repChartInd.toDataURL('image/png'), 'PNG', margin, y, contentW, 52);
               y += 56;
+            } catch (e) {}
+          }
+          const repEvoInd = !overrideAthleteId ? document.getElementById('report-evo-chart-canvas') : null;
+          if (repEvoInd) {
+            try {
+              checkPage(60);
+              drawSectionTitle('Evolução Temporal das Avaliações');
+              doc.addImage(repEvoInd.toDataURL('image/png'), 'PNG', margin, y, contentW, 48);
+              y += 52;
             } catch (e) {}
           } else {
             // Native vector grouped horizontal bars for direct/batch PDF generation
